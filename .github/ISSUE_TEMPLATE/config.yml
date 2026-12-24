@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 5 分钟免费上线指南 · Deploy Guide
+    url: https://github.com/Yuazoily/build-your-daily-brief/blob/main/DEPLOY_GUIDE.md
+    about: 零基础部署 GitHub Actions、Cloudflare Pages 与可选 D1 云同步的完整图文步骤。
+  - name: ☕ 请作者喝杯咖啡 · Support (Afdian)
+    url: https://afdian.com/a/dailybrief
+    about: 项目完全免费开源，这里是纯自愿赞赏入口（支持微信 / 支付宝）。

@@ -7,8 +7,37 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Stack: Zero-Build PWA](https://img.shields.io/badge/Frontend-Zero--Build%20ES6-111318.svg)](#开箱即用的真功能)
 [![Hosting: Free Tier](https://img.shields.io/badge/Cost-Free--Tier%20Friendly-15803d.svg)](./DEPLOY_GUIDE.md)
+[![GitHub Stars](https://img.shields.io/github/stars/Yuazoily/build-your-daily-brief?style=flat&color=1d4ed8)](https://github.com/Yuazoily/build-your-daily-brief/stargazers)
+[![Last Commit](https://img.shields.io/github/last-commit/Yuazoily/build-your-daily-brief?color=15803d)](https://github.com/Yuazoily/build-your-daily-brief/commits/main)
 
 > **隐私声明**：本模板仓库不包含任何作者个人域名、账号信息、API Key、云数据库 ID、本地缓存或私人学习记录，所有密钥均为安全空占位符，请放心复制使用。
+
+---
+
+## 界面预览
+
+| 今日打卡 · Today | 英语精练 · English |
+| :---: | :---: |
+| ![桌面端今日打卡界面](./docs/screenshots/desktop-today.png) | ![桌面端英语精练界面](./docs/screenshots/desktop-english.png) |
+| **日语特训 · Japanese** | **双语资讯 · News** |
+| ![桌面端日语特训界面](./docs/screenshots/desktop-japanese.png) | ![桌面端双语资讯界面](./docs/screenshots/desktop-news.png) |
+
+<p align="center">
+  <img src="./docs/screenshots/mobile-view.png" alt="移动端固定底栏与练习界面" width="280" />
+  <br />
+  <sub>移动端固定底栏 · 支持添加到主屏幕像 App 一样打开</sub>
+</p>
+
+---
+
+## 工作原理
+
+```mermaid
+flowchart LR
+  A["GitHub Actions\n每天 07:00 自动触发"] --> B["AI 出题 + 免费语音\n+ 17 源双语新闻去重"]
+  B --> C["Cloudflare Pages\n零费用全球静态托管"]
+  C --> D["桌面 / 手机 PWA\n+ 可选 D1 云同步"]
+```
 
 ---
 
@@ -43,7 +72,7 @@
 
 ### 第 1 步：一键复制成你自己的私有仓库
 
-点击本仓库右上角 **`Use this template` → `Create a new repository`**（或直接 clone 到本地）。
+点击本仓库右上角 **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)**（或直接 clone 到本地）。
 
 建议选 **`Private`（私有）**，方便你安心存放个人学习记录、新闻偏好与定时任务配置。
 
@@ -141,8 +170,8 @@
 
 ## 提问交流与支持
 
-- **部署卡住 / 提建议 / 反馈问题**：欢迎直接在仓库的 **Issues** 或 **Discussions** 发帖提问（公开解答一次，后面遇到同样问题的朋友也能直接搜到答案）。
-- **省心定制 / 代部署交流**：如果你不想自己折腾配置，也可以在主页链接或 Issues 里留言说明需求。
+- **部署卡住 / 提建议 / 反馈问题**：欢迎直接在仓库的 **[Issues](https://github.com/Yuazoily/build-your-daily-brief/issues)** 或 **[Discussions](https://github.com/Yuazoily/build-your-daily-brief/discussions)** 发帖提问（公开解答一次，后面遇到同样问题的朋友也能直接搜到答案）。
+- **省心定制 / 代部署交流**：如果你不想自己折腾配置，也可以在主页链接或 [Issues](https://github.com/Yuazoily/build-your-daily-brief/issues) 里留言说明需求。
 - **觉得好用？支持一下**：
   - 点个右上角的 **Star** 就是最大的鼓励！
   - 想请喝杯咖啡的话，可以通过 **[爱发电](https://afdian.com/a/dailybrief)**（支持微信 / 支付宝）进行纯自愿赞赏。

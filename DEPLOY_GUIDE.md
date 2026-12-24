@@ -18,7 +18,7 @@
 
 ## 第一步：把仓库变成你自己的私有副本
 
-1. 在本模板页面右上角点击 **`Use this template` → `Create a new repository`**。
+1. 在本模板页面右上角点击 **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)**。
 2. 起一个你喜欢的仓库名（例如 `my-daily-brief`）。
 3. 强烈建议勾选 **`Private`（私有）**，然后点击 **`Create repository`**。
 

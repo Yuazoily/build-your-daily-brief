@@ -7,8 +7,37 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Stack: Zero-Build PWA](https://img.shields.io/badge/Frontend-Zero--Build%20ES6-111318.svg)](#what-works-out-of-the-box)
 [![Hosting: Free Tier](https://img.shields.io/badge/Cost-Free--Tier%20Friendly-15803d.svg)](./DEPLOY_GUIDE.md)
+[![GitHub Stars](https://img.shields.io/github/stars/Yuazoily/build-your-daily-brief?style=flat&color=1d4ed8)](https://github.com/Yuazoily/build-your-daily-brief/stargazers)
+[![Last Commit](https://img.shields.io/github/last-commit/Yuazoily/build-your-daily-brief?color=15803d)](https://github.com/Yuazoily/build-your-daily-brief/commits/main)
 
 > **Privacy Guarantee**: This template contains zero author domains, account IDs, API keys, database IDs, local caches, or personal study history. All secret placeholders are intentionally empty.
+
+---
+
+## Preview
+
+| Today Checklist | Academic English |
+| :---: | :---: |
+| ![Desktop Today view](./docs/screenshots/desktop-today.png) | ![Desktop English study view](./docs/screenshots/desktop-english.png) |
+| **Japanese (JLPT)** | **Bilingual News** |
+| ![Desktop Japanese study view](./docs/screenshots/desktop-japanese.png) | ![Desktop bilingual news view](./docs/screenshots/desktop-news.png) |
+
+<p align="center">
+  <img src="./docs/screenshots/mobile-view.png" alt="Mobile fixed bottom navigation view" width="280" />
+  <br />
+  <sub>Mobile PWA with fixed bottom navigation — install straight to your home screen</sub>
+</p>
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+  A["GitHub Actions\nDaily 07:00 CST cron"] --> B["AI study pack + free TTS\n+ 17 free bilingual RSS feeds"]
+  B --> C["Cloudflare Pages\nFree global static CDN"]
+  C --> D["Desktop & Mobile PWA\n+ optional D1 cloud sync"]
+```
 
 ---
 
@@ -42,7 +71,7 @@ Pick the profile that fits you best — this template adapts cleanly to any of t
 ## 3-Step Quickstart
 
 ### Step 1: Copy This Template to Your Own Private Repo
-Click **`Use this template` → `Create a new repository`** (choose **`Private`** so your study data and workflow stay yours).
+Click **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)** (choose **`Private`** so your study data and workflow stay yours).
 
 ### Step 2: Fill This 6-Line Card and Paste It to Any AI
 Skip this step if you already like the default **Academic English + JLPT N5 + 4-Category News** setup.
@@ -131,8 +160,8 @@ Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain la
 
 ## Questions & Support
 
-- **Questions, bugs, or setup help**: Open an **Issue** or start a **Discussion** right in this repository so others hitting the same step can benefit from the answer too.
-- **Want custom setup help?**: If you prefer not to configure it yourself, feel free to leave a note via Issues or the support page below.
+- **Questions, bugs, or setup help**: Open an **[Issue](https://github.com/Yuazoily/build-your-daily-brief/issues)** or start a **[Discussion](https://github.com/Yuazoily/build-your-daily-brief/discussions)** right in this repository so others hitting the same step can benefit from the answer too.
+- **Want custom setup help?**: If you prefer not to configure it yourself, feel free to leave a note via [Issues](https://github.com/Yuazoily/build-your-daily-brief/issues) or the support page below.
 - **Enjoying this template?**
   - Giving the repo a **Star** helps more learners find it!
   - Optional tip jar: **[Afdian](https://afdian.com/a/dailybrief)** (WeChat Pay / Alipay, completely voluntary).
