@@ -25,6 +25,20 @@ This is a real, battle-tested daily system — not a mock shell:
 
 ---
 
+## Who Is This For?
+
+Pick the profile that fits you best — this template adapts cleanly to any of them:
+
+| Persona | Best Setup | Daily Time |
+| :--- | :--- | :--- |
+| **Exam Prep Learners** (TOEFL / IELTS / GRE / Kaoyan / CET-6 / JLPT / TOPIK) | Full listening–reading–builder–writing loop, free neural audio, spaced-repetition review, strict anti-inflation grading, zero ads | 20–45 min |
+| **Working Pros / Developers / PMs** | AI engineering & macro bilingual briefing, key terms, and light daily listening/reading to stay sharp without noisy feeds | 10–15 min |
+| **Second-Language Self-Learners** (Japanese / French / Spanish / German / Korean) | One blind listening drill, one short reading, grammar/word-order practice, and two output sentences on your home screen | 15–25 min |
+| **News-Only Readers (Zero Quizzes)** | Turn off study tabs and keep 3–4 curated topics delivered at 07:00 with dedupe, translation, 3-minute takeaways, and "why it matters" | 3–5 min |
+| **Builders Launching a First Real AI App** | Zero server cost, zero bundler, complete free-tier cloud pipeline you can re-theme and ship as your own live site | Flexible |
+
+---
+
 ## 3-Step Quickstart
 
 ### Step 1: Copy This Template to Your Own Private Repo
@@ -48,13 +62,60 @@ Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template i
 Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain language with what changed and my exact next deployment steps from DEPLOY_GUIDE.md.
 ```
 
+<details>
+<summary><strong>Not sure what to write? Copy one of 3 ready-made cards</strong></summary>
+
+**Preset A: Single-Language Exam Prep (IELTS / Academic English, 30 min/day)**
+```text
+Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template in place without removing existing guardrails or adding heavy frameworks:
+
+1. Study track(s) & daily time: English exam prep only (remove Japanese tab and JP tasks), 30 min/day
+2. Current level & goal: B1–B2 aiming for IELTS 7.0, focusing on reading paraphrases and strict writing feedback
+3. News categories (up to 4): World & Economy / Science / AI & Engineering
+4. Visual theme & accent: warm paper + deep forest green
+5. Preferred AI provider: DeepSeek
+6. Optional cloud sync: Yes (Cloudflare D1 free tier)
+
+Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain language with what changed and my exact next deployment steps from DEPLOY_GUIDE.md.
+```
+
+**Preset B: Commuter Tech & Bilingual Briefing (15 min/day)**
+```text
+Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template in place without removing existing guardrails or adding heavy frameworks:
+
+1. Study track(s) & daily time: Light English listening + short reading only (disable heavy essays and Japanese), 15 min/day
+2. Current level & goal: B1–B2 maintaining crisp work and technical reading fluency
+3. News categories (up to 4): AI & Engineering / Business & Product / Open Source / World
+4. Visual theme & accent: keep minimal neutral
+5. Preferred AI provider: DeepSeek primary + Gemini fallback
+6. Optional cloud sync: Yes (Cloudflare D1 free tier)
+
+Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain language with what changed and my exact next deployment steps from DEPLOY_GUIDE.md.
+```
+
+**Preset C: Pure Bilingual News Digest (Zero Quizzes)**
+```text
+Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template in place without removing existing guardrails or adding heavy frameworks:
+
+1. Study track(s) & daily time: News only — remove study and review quiz modules, keep 3-minute takeaways, bookmarks, and unread filter
+2. Current level & goal: No exam target; fast scanning of high-signal bilingual news with domain terms
+3. News categories (up to 4): AI & Engineering / World & Economy / Science / Japan Watch
+4. Visual theme & accent: clean light neutral canvas + cobalt accent
+5. Preferred AI provider: Gemini (or DeepSeek)
+6. Optional cloud sync: Local static only
+
+Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain language with what changed and my exact next deployment steps from DEPLOY_GUIDE.md.
+```
+
+</details>
+
 ### Step 3: Deploy Free in 5 Minutes (or Preview Locally)
 - **Automated daily refresh at 07:00 CST**: Follow [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) (Chinese step-by-step clicks for GitHub Actions + Cloudflare Pages + optional D1).
 - **Quick local preview**:
   ```bash
   cp .env.example .env   # Add DEEPSEEK_API_KEY or GEMINI_API_KEY (falls back cleanly offline if omitted)
   python -m pip install edge-tts
-  python daily_brief.py refresh --verbose
+  python daily_brief.py refresh --local-only --verbose
   python -m http.server 8090 -d site
   ```
   Open `http://127.0.0.1:8090`.

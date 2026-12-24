@@ -36,6 +36,16 @@
 
 ## 2. Surgical Customization Playbooks
 
+### Audience-to-Architecture Quick Mapping
+
+| User Persona | Keep / Adjust | Remove / Simplify Cleanly |
+| :--- | :--- | :--- |
+| **Dual-Language Exam Prep** (default) | All 5 tabs (`Today`, `Review`, primary EN, secondary JP, `News`); tune `japanese_level` / `japanese_week` and exam prompts | Adjust persona labels & RSS topics only |
+| **Single-Language Exam Prep** (e.g. IELTS / Kaoyan / CET-6) | Primary track + `Review` + `Today` + `News`; align `grade.js` rubric & `fallback_banks.py` | Hide secondary language tab/nav & drop its keys from `DAILY_TASKS` denominator and `service.py` AI/audio steps so check-in still reaches 100% |
+| **Commuter Tech Briefing** (10–15 min) | Short listening + short reading + `News` takeaways + `key_terms`; keep `edge-tts` audio light | Disable essay/speaking/builder cards & drop removed items from `DAILY_TASKS` / `app.js` check-in calculations |
+| **Second-Language Self-Learner** (FR / ES / DE / KO / JA) | Replace secondary-language prompt specs, fallback banks, and `edge-tts` voice IDs with target language | Keep strict anti-spoiler defaults and CJK/script line-breaking rules |
+| **News-Only Digest** (zero quizzes) | Keep `collector.py`, `translation.py`, `market.py` (optional), `News` tab, bookmarks/read filter, and `local_site.py` | Remove study/review tabs, skip `ai_study.py` & `audio_gen.py` calls in `service.py`, set `Today` as `News` takeaways landing view |
+
 ### A. Change Target Exam, Language(s), or Difficulty
 - Update learner persona, rubric targets, and prompt templates **in place** in:
   - `digest_app/ai_study.py` (listening, reading, builder, writing, secondary language prompts & rotation targets)

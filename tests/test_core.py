@@ -6716,6 +6716,37 @@ console.log("JP_DRILL_DEDUPE_OK");
             else:
                 os.environ["LIVE_SITE_URL"] = prev_url
 
+    def test_cli_local_only_flag_disables_pages_publish(self) -> None:
+        from digest_app import cli as cli_mod
+
+        parsed = cli_mod._build_parser().parse_args(["refresh", "--local-only"])
+        self.assertTrue(parsed.local_only)
+
+        captured: dict[str, Any] = {}
+
+        def _fake_refresh(cfg: AppConfig, _storage: Any, *, reuse_today: bool = False) -> Any:
+            captured["cloudflare_pages_enabled"] = cfg.cloudflare_pages_enabled
+            captured["reuse_today"] = reuse_today
+            return type("Res", (), {"completed": True})()
+
+        class _DummyCtx:
+            def __enter__(self) -> Any:
+                return self
+
+            def __exit__(self, *_exc: Any) -> None:
+                return None
+
+        with patch("digest_app.cli.configure_logging"), patch(
+            "digest_app.cli.Storage", return_value=_DummyCtx()
+        ), patch("digest_app.cli.ProcessLock", return_value=_DummyCtx()), patch(
+            "digest_app.cli.run_refresh", side_effect=_fake_refresh
+        ):
+            rc = cli_mod.main(["refresh", "--local-only"])
+
+        self.assertEqual(rc, 0)
+        self.assertFalse(captured.get("cloudflare_pages_enabled"))
+        self.assertFalse(captured.get("reuse_today"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -52,6 +53,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Rebuild site from today's cached snapshot and audio when available.",
     )
+    parser.add_argument(
+        "--local-only",
+        action="store_true",
+        help="Build the local site without deploying to Cloudflare Pages.",
+    )
     return parser
 
 
@@ -82,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         config = AppConfig.load(project_dir)
+        if args.local_only:
+            config = replace(config, cloudflare_pages_enabled=False)
         with Storage(project_dir / "data" / "daily_brief.db") as storage:
             if args.mode == "status":
                 _print_status(config, storage)
