@@ -129,6 +129,16 @@ Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain la
 - [SKILL.md](./SKILL.md) — Thin Agent Skill wrapper pointing straight to `CUSTOMIZE_WITH_AI.md`.
 - [.env.example](./.env.example) — Empty local environment variable template.
 
+## Questions & Support
+
+- **Questions, bugs, or setup help**: Open an **Issue** or start a **Discussion** right in this repository so others hitting the same step can benefit from the answer too.
+- **Want custom setup help?**: If you prefer not to configure it yourself, feel free to leave a note via Issues or the support page below.
+- **Enjoying this template?**
+  - Giving the repo a **Star** helps more learners find it!
+  - Optional tip jar: **[Afdian](https://afdian.com/a/dailybrief)** (WeChat Pay / Alipay, completely voluntary).
+
+---
+
 ## License
 
 Released under the [MIT License](./LICENSE).
