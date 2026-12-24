@@ -1,0 +1,73 @@
+# Build Your Daily Brief
+
+**A free-tier, daily auto-updating bilingual study & news PWA you can clone and reshape into your own with any AI in 10 minutes.**
+
+[简体中文](./README.md) | **English**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Stack: Zero-Build PWA](https://img.shields.io/badge/Frontend-Zero--Build%20ES6-111318.svg)](#what-works-out-of-the-box)
+[![Hosting: Free Tier](https://img.shields.io/badge/Cost-Free--Tier%20Friendly-15803d.svg)](./DEPLOY_GUIDE.md)
+
+> **Privacy Guarantee**: This template contains zero author domains, account IDs, API keys, database IDs, local caches, or personal study history. All secret placeholders are intentionally empty.
+
+---
+
+## What Works Out of the Box
+
+This is a real, battle-tested daily system — not a mock shell:
+
+- **Real Daily AI Content + Anti-Repetition**: Academic English (listening, reading, cloze, sentence builder, writing, speaking) + progressive Japanese (N5–N4: JLPT `___ ___ ★ ___` star ordering, particle cloze, kanji reading, short passages / info retrieval, quick response / dialogues, long-vowel/geminate minimal pairs), backed by 2D theme × grammar rotation, 30-day cooldown words, one-shot repair, and static fallback banks.
+- **Free Neural TTS (`edge-tts`)**: Zero-cost daily MP3 generation with concurrency caps, exponential backoff, backup voices, and CI audio caching.
+- **4-Category Free Bilingual News Briefing**: 17 curated free, non-paywalled RSS/Atom feeds with cross-category & cross-day deduplication, natural bilingual curation, takeaways, and key terms.
+- **Anti-Inflation AI Writing & Speaking Grader**: Hard word-count/error caps, hallucinated-defect filtering, and strict separation between sentence-level checks and full-essay bands.
+- **Spaced Repetition + Optional Cloud Sync**: `[1, 3, 7, 14, 30]`-day review queue with optional free Cloudflare D1 bidirectional sync (conflict-safe merges, tombstones, `reset_at` guards).
+- **Clean Dual-Device PWA**: Sticky desktop topbar, mobile bottom navigation, strict CSP (`script-src 'self'`), and content-hashed immutable assets.
+
+---
+
+## 3-Step Quickstart
+
+### Step 1: Copy This Template to Your Own Private Repo
+Click **`Use this template` → `Create a new repository`** (choose **`Private`** so your study data and workflow stay yours).
+
+### Step 2: Fill This 6-Line Card and Paste It to Any AI
+Skip this step if you already like the default **Academic English + JLPT N5 + 4-Category News** setup.
+
+Otherwise, paste the card below to Cursor, Claude Code, Codex, DeepSeek Harness, Antigravity, or any coding AI:
+
+```text
+Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template in place without removing existing guardrails or adding heavy frameworks:
+
+1. Study track(s) & daily time: [e.g. IELTS + 25 min/day; or Korean beginner; or News only]
+2. Current level & goal: [e.g. B1 aiming for IELTS 7.0 in 6 months]
+3. News categories (up to 4): [e.g. AI Engineering / Macro & Policy / Design / Japan Watch]
+4. Visual theme & accent: [e.g. warm paper + deep teal / keep minimal neutral]
+5. Preferred AI provider: [DeepSeek / Gemini / both]
+6. Optional cloud sync: [Yes (Cloudflare D1 free tier) / Local static only]
+
+Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain language with what changed and my exact next deployment steps from DEPLOY_GUIDE.md.
+```
+
+### Step 3: Deploy Free in 5 Minutes (or Preview Locally)
+- **Automated daily refresh at 07:00 CST**: Follow [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) (Chinese step-by-step clicks for GitHub Actions + Cloudflare Pages + optional D1).
+- **Quick local preview**:
+  ```bash
+  cp .env.example .env   # Add DEEPSEEK_API_KEY or GEMINI_API_KEY (falls back cleanly offline if omitted)
+  python -m pip install edge-tts
+  python daily_brief.py refresh --verbose
+  python -m http.server 8090 -d site
+  ```
+  Open `http://127.0.0.1:8090`.
+
+---
+
+## Documentation Map
+
+- [CUSTOMIZE_WITH_AI.md](./CUSTOMIZE_WITH_AI.md) — Surgical architecture map, customization playbooks, guardrails, and test gates for AI coding assistants.
+- [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) — Beginner-friendly free deployment walkthrough (GitHub Actions, Cloudflare Pages, optional D1).
+- [SKILL.md](./SKILL.md) — Thin Agent Skill wrapper pointing straight to `CUSTOMIZE_WITH_AI.md`.
+- [.env.example](./.env.example) — Empty local environment variable template.
+
+## License
+
+Released under the [MIT License](./LICENSE).

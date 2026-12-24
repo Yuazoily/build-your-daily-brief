@@ -1,0 +1,319 @@
+{
+  "max_article_age_hours": 72,
+  "max_items_per_category": 5,
+  "request_timeout_seconds": 15,
+  "translation": {
+    "enabled": true,
+    "timeout_seconds": 8,
+    "max_summary_chars": 180,
+    "use_gemini_batch": true
+  },
+  "network": {
+    "wait_seconds": 180,
+    "probe_url": "https://www.baidu.com"
+  },
+  "learning": {
+    "enabled": true,
+    "toefl_listening_enabled": true,
+    "daily_minutes": 25,
+    "japanese_level": "N5-starter",
+    "japanese_week": 1,
+    "ai_enabled": true,
+    "ai_provider": "deepseek",
+    "deepseek_model": "deepseek-flash",
+    "ai_model": "gemini-4-hydrogen",
+    "ai_fallback_model": "gemini-3.8-flash",
+    "ai_timeout_seconds": 90,
+    "live_site_url": "",
+    "max_listening_options": 5,
+    "max_reading_options": 4,
+    "listening_sources": [
+      {
+        "name": "TED-Ed (YouTube)",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsooa4yRKGN_zEE8iknghZA",
+        "level": "B2",
+        "minutes": 5,
+        "require_playable_audio": false,
+        "primary_eligible": false,
+        "media_type": "video",
+        "captions": true,
+        "proxy_required": true,
+        "skip_shorts": true
+      },
+      {
+        "name": "Kurzgesagt – In a Nutshell (YouTube)",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q",
+        "level": "B2-C1",
+        "minutes": 8,
+        "require_playable_audio": false,
+        "primary_eligible": false,
+        "media_type": "video",
+        "captions": true,
+        "proxy_required": true,
+        "skip_shorts": true
+      },
+      {
+        "name": "The Economist (YouTube)",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC0p5jTq6Xx_DosDFxVXnWaQ",
+        "level": "B2-C1",
+        "minutes": 6,
+        "require_playable_audio": false,
+        "primary_eligible": false,
+        "media_type": "video",
+        "captions": true,
+        "proxy_required": true,
+        "skip_shorts": true
+      },
+      {
+        "name": "Vox (YouTube)",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCLXo7UDZvByw2ixzpQCufnA",
+        "level": "B2",
+        "minutes": 7,
+        "require_playable_audio": false,
+        "primary_eligible": false,
+        "media_type": "video",
+        "captions": true,
+        "proxy_required": true,
+        "skip_shorts": true
+      },
+      {
+        "name": "SciShow (YouTube)",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCZYTClx2T1of7BRZ86-8fow",
+        "level": "B2",
+        "minutes": 6,
+        "require_playable_audio": false,
+        "primary_eligible": false,
+        "media_type": "video",
+        "captions": true,
+        "proxy_required": true,
+        "skip_shorts": true
+      },
+      {
+        "name": "Breaking News English",
+        "url": "https://breakingnewsenglish.com/rss.xml",
+        "level": "B1",
+        "minutes": 2,
+        "toefl_part": "短新闻精听",
+        "primary_eligible": false,
+        "primary_fallback": true,
+        "require_playable_audio": true,
+        "has_transcript": true
+      }
+    ],
+    "reading_sources": [
+      {
+        "name": "The Conversation",
+        "url": "https://theconversation.com/global/articles.atom",
+        "level": "B2-C1"
+      },
+      {
+        "name": "ScienceDaily",
+        "url": "https://www.sciencedaily.com/rss/top.xml",
+        "level": "B2-C1"
+      },
+      {
+        "name": "Smithsonian Magazine",
+        "url": "https://www.smithsonianmag.com/rss/latest_articles/",
+        "level": "B2"
+      },
+      {
+        "name": "CGTN Business",
+        "url": "https://www.cgtn.com/subscribe/rss/section/business.xml",
+        "level": "B2"
+      },
+      {
+        "name": "CGTN Culture",
+        "url": "https://www.cgtn.com/subscribe/rss/section/culture.xml",
+        "level": "B2"
+      },
+      {
+        "name": "TechCrunch",
+        "url": "https://techcrunch.com/feed/",
+        "level": "B2"
+      }
+    ]
+  },
+  "local_site": {
+    "enabled": true,
+    "directory": "site",
+    "port": 8090
+  },
+  "cloudflare_pages": {
+    "enabled": true,
+    "project_name": "my-daily-brief",
+    "branch": "main",
+    "command": "auto"
+  },
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  "sources": [
+    {
+      "name": "Hacker News Frontpage",
+      "url": "https://hnrss.org/frontpage?points=100",
+      "category": "AI与工程",
+      "limit": 20
+    },
+    {
+      "name": "IEEE Spectrum",
+      "url": "https://spectrum.ieee.org/feeds/feed.rss",
+      "category": "AI与工程",
+      "limit": 20
+    },
+    {
+      "name": "MIT Technology Review",
+      "url": "https://www.technologyreview.com/feed/",
+      "category": "AI与工程",
+      "limit": 15
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/rss/index.xml",
+      "category": "AI与工程",
+      "limit": 15
+    },
+    {
+      "name": "BBC World",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "category": "全球与经济",
+      "limit": 20,
+      "exclude_keywords": [
+        "divorce",
+        "landslide",
+        "earthquake",
+        "flood",
+        "wildfire",
+        "celebrity",
+        "murder",
+        "shooting",
+        "actor",
+        "actress",
+        "football",
+        "soccer",
+        "cricket",
+        "tennis",
+        "royal family"
+      ]
+    },
+    {
+      "name": "CNBC Economy",
+      "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+      "category": "全球与经济",
+      "limit": 20,
+      "exclude_keywords": [
+        "wine",
+        "winemaker",
+        "weather"
+      ]
+    },
+    {
+      "name": "The Conversation Global",
+      "url": "https://theconversation.com/global/articles.atom",
+      "category": "全球与经济",
+      "limit": 20
+    },
+    {
+      "name": "MarketWatch Top Stories",
+      "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+      "category": "全球与经济",
+      "limit": 15
+    },
+    {
+      "name": "ScienceDaily Top Science",
+      "url": "https://www.sciencedaily.com/rss/top/science.xml",
+      "category": "科学前沿",
+      "limit": 20
+    },
+    {
+      "name": "Quanta Magazine",
+      "url": "https://www.quantamagazine.org/feed/",
+      "category": "科学前沿",
+      "limit": 15
+    },
+    {
+      "name": "Nature News",
+      "url": "https://www.nature.com/nature.rss",
+      "category": "科学前沿",
+      "limit": 20
+    },
+    {
+      "name": "BBC Science & Environment",
+      "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+      "category": "科学前沿",
+      "limit": 20
+    },
+    {
+      "name": "ITmedia AI+",
+      "url": "https://rss.itmedia.co.jp/rss/2.0/aiplus.xml",
+      "category": "日本动态",
+      "limit": 20
+    },
+    {
+      "name": "CNET Japan",
+      "url": "https://feeds.japan.cnet.com/rss/cnet/all.rdf",
+      "category": "日本动态",
+      "limit": 20
+    },
+    {
+      "name": "Nippon.com",
+      "url": "https://www.nippon.com/en/feed/",
+      "category": "日本动态",
+      "limit": 15
+    },
+    {
+      "name": "BBC Asia",
+      "url": "https://feeds.bbci.co.uk/news/world/asia/rss.xml",
+      "category": "日本动态",
+      "limit": 20,
+      "include_keywords": [
+        "japan",
+        "japanese",
+        "tokyo",
+        "osaka",
+        "kyoto",
+        "korea",
+        "taiwan",
+        "asia",
+        "china",
+        "yen",
+        "university",
+        "tech",
+        "chip",
+        "semiconductor",
+        "policy"
+      ],
+      "exclude_keywords": [
+        "divorce",
+        "landslide",
+        "earthquake",
+        "flood",
+        "celebrity",
+        "murder",
+        "actor",
+        "actress",
+        "cricket"
+      ]
+    },
+    {
+      "name": "Tech in Asia",
+      "url": "https://www.techinasia.com/feed",
+      "category": "日本动态",
+      "limit": 20,
+      "include_keywords": [
+        "japan",
+        "japanese",
+        "tokyo",
+        "softbank",
+        "rakuten",
+        "sony",
+        "ai",
+        "chip",
+        "semiconductor",
+        "startup",
+        "university",
+        "korea",
+        "taiwan",
+        "tsmc",
+        "singapore"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+data/
+data/*.lock
+logs/
+site/
+secrets.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.exe
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+
+.DS_Store
+Thumbs.db

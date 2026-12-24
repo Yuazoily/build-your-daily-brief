@@ -1,0 +1,905 @@
+import {
+  checkSiteAccessToken,
+  isAllowedOrigin,
+  jsonResponse,
+  readJsonWithLimit,
+} from "../_lib/security.js";
+import {
+  DEEPSEEK_ENDPOINT,
+  DEEPSEEK_MODEL,
+  extractGeminiJson,
+  GEMINI_ENDPOINT,
+  GEMINI_RESTRICTED_COLOS,
+  stripJsonFences,
+} from "../_lib/ai_common.js";
+
+const MODEL_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+];
+
+const MAX_JSON_BODY_BYTES = 256 * 1024;
+
+const DEEPSEEK_EN_SYSTEM = [
+  "你是严格的 JSON 输出助手，只返回一个合法 JSON 对象，禁止输出任何 Markdown、代码块标记或额外文字。",
+  "JSON 必须严格包含以下字段：",
+  '- "praise_cn": string',
+  '- "is_zero_bug": boolean',
+  '- "toefl_score_band": string (按句子级语言质量 0-5 分制打分，如 "4.5/5")',
+  '- "rubric_cn": string (1 句简评语义忠实度、语法准确度与搭配自然度，严禁以篇幅短扣分)',
+  '- "bugs": array of { "tag": string, "original": string, "fix": string, "reason_cn": string }',
+  '- "corrected_en": string',
+  '- "lego_blocks": array of string',
+  '- "retest_cn": string',
+].join("\n");
+
+const DEEPSEEK_EN_ESSAY_SYSTEM = [
+  "你是严格的 JSON 输出助手，只返回一个合法 JSON 对象，禁止输出任何 Markdown、代码块标记或额外文字。",
+  "JSON 必须严格包含以下字段：",
+  '- "praise_cn": string',
+  '- "is_zero_bug": boolean',
+  '- "toefl_score_band": string (2026 新制 1.0-6.0 分制，0.5 档位，如 "4.5/6.0")',
+  '- "cefr_level": string ("A2"|"B1"|"B2"|"C1"|"C2")',
+  '- "rubric_cn": string (1 句总评)',
+  '- "task_fulfillment_cn": string (任务要点覆盖与切题度评价)',
+  '- "coherence_cn": string (逻辑展开、过渡与邮件得体性/讨论互动性评价)',
+  '- "language_cn": string (句式多样性、词汇精确度与语法准确度评价)',
+  '- "bugs": array of { "tag": string, "original": string, "fix": string, "reason_cn": string }',
+  '- "corrected_en": string (5.0+ 高分升格示范范文，保持自然 B2-C1 学术/邮件风格)',
+  '- "lego_blocks": array of string (3 个可复用高分表达)',
+  '- "retest_cn": string (必须为空字符串 "")',
+].join("\n");
+
+const DEEPSEEK_JP_SYSTEM = [
+  "你是严格的 JSON 输出助手，只返回一个合法 JSON 对象，禁止输出任何 Markdown、代码块标记或额外文字。",
+  "JSON 必须严格包含以下字段：",
+  '- "praise_cn": string',
+  '- "is_zero_bug": boolean',
+  '- "bugs": array of { "tag": string, "original": string, "fix": string, "reason_cn": string }',
+  '- "corrected_jp": string',
+  '- "corrected_kana": string',
+  '- "casual_jp": string',
+  '- "phonetics_alerts": array of { "word": string, "kind": string, "tip_cn": string }',
+  '- "retest_cn": string',
+].join("\n");
+
+const BUGS_ARRAY_SCHEMA = {
+  type: "ARRAY",
+  items: {
+    type: "OBJECT",
+    properties: {
+      tag: { type: "STRING" },
+      original: { type: "STRING" },
+      fix: { type: "STRING" },
+      reason_cn: { type: "STRING" },
+    },
+    required: ["tag", "original", "fix", "reason_cn"],
+  },
+};
+
+const EN_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    praise_cn: { type: "STRING" },
+    is_zero_bug: { type: "BOOLEAN" },
+    toefl_score_band: { type: "STRING" },
+    rubric_cn: { type: "STRING" },
+    bugs: BUGS_ARRAY_SCHEMA,
+    corrected_en: { type: "STRING" },
+    lego_blocks: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+    },
+    retest_cn: { type: "STRING" },
+  },
+  required: [
+    "praise_cn",
+    "is_zero_bug",
+    "toefl_score_band",
+    "rubric_cn",
+    "bugs",
+    "corrected_en",
+    "lego_blocks",
+    "retest_cn",
+  ],
+};
+
+const JP_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    praise_cn: { type: "STRING" },
+    is_zero_bug: { type: "BOOLEAN" },
+    bugs: BUGS_ARRAY_SCHEMA,
+    corrected_jp: { type: "STRING" },
+    corrected_kana: { type: "STRING" },
+    casual_jp: { type: "STRING" },
+    phonetics_alerts: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          word: { type: "STRING" },
+          kind: { type: "STRING" },
+          tip_cn: { type: "STRING" },
+        },
+        required: ["word", "kind", "tip_cn"],
+      },
+    },
+    retest_cn: { type: "STRING" },
+  },
+  required: [
+    "praise_cn",
+    "is_zero_bug",
+    "bugs",
+    "corrected_jp",
+    "corrected_kana",
+    "casual_jp",
+    "phonetics_alerts",
+    "retest_cn",
+  ],
+};
+
+const EN_ESSAY_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    praise_cn: { type: "STRING" },
+    is_zero_bug: { type: "BOOLEAN" },
+    toefl_score_band: { type: "STRING" },
+    cefr_level: { type: "STRING" },
+    rubric_cn: { type: "STRING" },
+    task_fulfillment_cn: { type: "STRING" },
+    coherence_cn: { type: "STRING" },
+    language_cn: { type: "STRING" },
+    bugs: BUGS_ARRAY_SCHEMA,
+    corrected_en: { type: "STRING" },
+    lego_blocks: {
+      type: "ARRAY",
+      items: { type: "STRING" },
+    },
+    retest_cn: { type: "STRING" },
+  },
+  required: [
+    "praise_cn",
+    "is_zero_bug",
+    "toefl_score_band",
+    "cefr_level",
+    "rubric_cn",
+    "task_fulfillment_cn",
+    "coherence_cn",
+    "language_cn",
+    "bugs",
+    "corrected_en",
+    "lego_blocks",
+    "retest_cn",
+  ],
+};
+
+function buildEnglishEssayPrompt({ taskType = "academic_discussion", scenarioText = "", userDraft = "", wordCount = 0 }) {
+  const isEmail = taskType === "write_email";
+  return [
+    "你是 2026 新制 TOEFL iBT 写作官方评分官（1.0–6.0 分制，0.5 一档，直接对标 CEFR）。",
+    isEmail
+      ? "【当前任务】Write an Email（7 分钟校园/学术沟通邮件，目标 80–120 词）。重点看：① 全部 3 个沟通目标是否完成；② 邮件称呼/语气/礼貌得体性；③ 逻辑清晰与语言准确度。"
+      : "【当前任务】Write for an Academic Discussion（10 分钟学术讨论板回复，目标 100–130+ 词）。重点看：① 是否清晰立论并回应教授/同学观点；② 是否有具体理由或例子支撑；③ 衔接连贯与句式/词汇准确度。",
+    "【严格反虚高校准（硬规则）】",
+    "- 默认起评基准为 3.5/6.0，严禁礼貌性/鼓励性虚高打分！",
+    "- 切忌把泛泛而谈、B1 简单句堆砌、缺少具体支撑或漏掉任一任务要点的习作评到 5.0 及以上。",
+    "- 只有同时满足：全部要点覆盖 + 篇幅达标（邮件 ≥ 80 词 / 讨论 ≥ 100 词）+ 词汇精确与句式多样 + 0 处明显语法/搭配硬伤，才允许评到 5.5–6.0。",
+    "【评分档位（严格按 2026 ETS 1.0–6.0 分制）】",
+    "- 5.5–6.0 (C1+/C2)：要点全覆盖、篇幅达标、论证扎实、句式丰富、语言几乎无瑕疵且搭配地道",
+    "- 4.5–5.0 (B2+/C1)：完成任务较好、逻辑清楚、偶有轻微非致命语病或表达略平淡",
+    "- 3.5–4.0 (B1+/B2)：基本完成任务但展开单薄、篇幅偏短或存在多处中式表达/语法错误",
+    "- ≤ 3.0 (A2–B1)：偏题/漏要点/篇幅严重不足（< 45 词）或严重语病影响理解",
+    "【输出要求】风格直白犀利：",
+    "- toefl_score_band: 返回 \"X.X/6.0\"（如 \"4.0/6.0\"）；cefr_level: 返回 A2/B1/B2/C1/C2。",
+    "- task_fulfillment_cn / coherence_cn / language_cn: 各用 1–2 句直白中文给出扣分原因与提分点。",
+    "- bugs: 仅列出真正影响分数的语法/搭配/拼写/语用硬伤（严禁凑数，严禁把“词汇升级/句式润色/风格建议”写进 bugs；确无真实硬伤必须返回空数组 []）。",
+    "- corrected_en: 保留用户核心观点，给出可直接背诵的 5.5 分升格完整范文。",
+    "- lego_blocks: 提炼 3 个最值得复用的高分句型或词块。",
+    '- retest_cn: 必须返回空字符串 ""。',
+    "",
+    scenarioText ? `【英文原题情境】\n${scenarioText}` : "",
+    `【用户作答】（约 ${wordCount} 词）：\n${userDraft}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function parseBand6(rawBand) {
+  const s = String(rawBand || "").trim();
+  const m = s.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (m) {
+    const val = Number(m[1]);
+    const denom = Number(m[2]);
+    if (Number.isFinite(val) && Number.isFinite(denom) && denom > 0) {
+      const scaled = denom <= 5.1 ? 1.0 + (Math.max(0, Math.min(5, val)) / 5.0) * 5.0 : val;
+      return Math.round(Math.max(1.0, Math.min(6.0, scaled)) * 2) / 2;
+    }
+  }
+  const single = s.match(/(\d+(?:\.\d+)?)/);
+  if (single) {
+    const v = Number(single[1]);
+    if (Number.isFinite(v) && v >= 1 && v <= 6) {
+      return Math.round(v * 2) / 2;
+    }
+  }
+  return null;
+}
+
+function cefrFromBand6(b) {
+  if (b === null) return "";
+  if (b >= 5.5) return "C1+/C2";
+  if (b >= 5.0) return "C1";
+  if (b >= 4.0) return "B2";
+  if (b >= 3.0) return "B1";
+  return "A2";
+}
+
+function buildEnglishPrompt({ promptCn, userDraft, reference, isRetest, taskType = "academic_discussion" }) {
+  const isEmail = taskType === "write_email";
+  return [
+    "你是用户的「英日双语拆骨批改官」，当前执行【英语批改】。",
+    isEmail
+      ? "【学生背景】英语进阶备考者，目标托福 100+（2026 TOEFL iBT Write an Email 邮件沟通任务）。【作答形态】当前作答是指定中文单句/双句的翻译或复测练习，不是完整长篇邮件，也不是 120 词完整作文。"
+      : "【学生背景】英语进阶备考者，目标托福 100+（TOEFL iBT Academic Discussion 写作标准）。【作答形态】当前作答是指定中文单句/双句的翻译或复测练习，不是 120 词完整作文。",
+    "【批改要求】风格简洁、直白、犀利、不灌鸡汤，用写代码 debug 的方式逐条指出硬伤：",
+    "1. praise_cn: 先用 1～2 句具体肯定写对的骨架、词块或语法点（若完全乱写或空白错误，简短指出哪里可挽救）。",
+    "2. bugs: 逐条扫描以下 6 大高频编译 Bug（没有错则为空数组 []，is_zero_bug 设为 true）：",
+    "   - ① 主谓一致（复数主语误配 has/is/makes 或三单漏 s）",
+    "   - ② 物做主语被动语态（漏 be 或漏 -ed 过去分词）",
+    "   - ③ 可数/不可数混用（如 much + 可数复数）",
+    "   - ④ 中文式一逗到底、缺主语残句、Although 后误加逗号或连用 but",
+    "   - ⑤ its / it's 混用与拼写手滑",
+    "   - ⑥ 中文长前置定语硬翻（未改用后置修饰 for doing / with / without / that）",
+    "   每条包含 { tag (如 '① 主谓一致' 或 '⑤ 拼写'), original (出错原片段), fix (正确改法), reason_cn (一句直白原因) }。",
+    "3. corrected_en: 给出「零报错高分修正版」。严禁堆砌 C2/生僻/古风书面词，全用高频 B1-B2 基础词 + 地道动宾词块与干净句型骨架。",
+    "4. lego_blocks: 提炼 2～3 个本次最值得复用的简洁“积木公式”短语。",
+    isEmail
+      ? "5. toefl_score_band & rubric_cn: 仅按句子级语言质量打分（0-5 分制，如 \"4.5/5\"）：重点看语义是否忠实于「中文原题」、主谓一致/单复数/时态/词性准确度、邮件礼貌得体性与搭配自然度。严禁以「篇幅短、只有一两句、论证单薄、没有举例子或具体场景」为由扣分或给建议；语义完整且无语法硬伤的翻译应给 4.5–5.0（如 \"4.5/5\" 或 \"5.0/5\"）。rubric_cn 用 1 句直白中文点评句子级语言质量与语气得体性。"
+      : "5. toefl_score_band & rubric_cn: 仅按句子级语言质量打分（0-5 分制，如 \"4.5/5\"）：重点看语义是否忠实于「中文原题」、主谓一致/单复数/时态/词性准确度、搭配自然度。严禁以「篇幅短、只有一两句、论证单薄、没有举例子或具体场景」为由扣分或给建议；语义完整且无语法硬伤的翻译应给 4.5–5.0（如 \"4.5/5\" 或 \"5.0/5\"）。rubric_cn 用 1 句直白中文点评句子级语言质量。",
+    isRetest
+      ? "6. retest_cn: 本次是复测验收，retest_cn 必须返回空字符串 \"\"，不再生成新的复测题。"
+      : "6. retest_cn: 若 is_zero_bug 为 true，retest_cn 返回空字符串 \"\"；若存在错误（is_zero_bug 为 false），必须生成 1 句专门针对本次 bugs 中核心语法错误（如主谓一致、单复数、时态、名词修饰）的极简中文短句用于复测：严格控制在 15 个中文字以内，只使用最基础高频词汇（如学生、书、咖啡、图书馆、老师），严禁照抄原题，严禁引入新的复杂业务/职场生词（例如不得出现“客户沟通流程、系统记录、数据分析工具”这类增加词汇负担的新词）。",
+    "",
+    `中文原题：${promptCn || "（自由造句）"}`,
+    reference ? `参考思路（仅作对照，不必死扣逐字一致）：${reference}` : "",
+    `用户英文作答：${userDraft}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const JP_WEEK_SPECS = {
+  1: {
+    label: "Week 1 · 6大核心助词 + 礼貌体",
+    background: "日语处于 N5 第 1 周起步期（已学基础词、6 大核心助词 は/が/を/に/で/へ/と/から/まで/の/も 及礼貌体 です/ます/ません/ました，尚未系统学复杂动词变形，长音/促音偏弱）。",
+    scope: "严格卡在 N5 Week 1 水平（礼貌体 です/ます + 核心助词），禁止用 て形/ない形 或 N3/N2 高级语法炫技",
+  },
+  2: {
+    label: "Week 2 · い/な形容词4变 + 好恶能力",
+    background: "日语处于 N5 第 2 周（已掌握核心助词、礼貌体，以及 い形容词/な形容词的现在肯定/否定、过去肯定/否定 4 种变形，和 が 标示 好き・上手 对象）。",
+    scope: "卡在 N5 Week 2 水平（礼貌体 + 形容词 4 变 + 核心助词），禁止用 N3/N2 高级语法炫技",
+  },
+  3: {
+    label: "Week 3 · 动词分类与て形连接",
+    background: "日语处于 N5 第 3 周（已掌握礼貌体、形容词 4 变，以及动词一/二/三类分类、て形音变与 〜てください / 〜ています / AてB 连续动作）。",
+    scope: "卡在 N5 Week 3 水平（礼貌体 + 形容词 4 变 + て形句型），允许指出 て形音变错误，禁止用 N3/N2 高级语法炫技",
+  },
+  4: {
+    label: "Week 4 · ない/た形与5大复合句",
+    background: "日语处于 N5 第 4 周（已掌握 て形、ない形、た形及 N5 五大复合句型：〜たい / 〜ことができる / 〜から / 〜と思います / 〜たり〜たりします）。",
+    scope: "卡在 N5 Week 4 水平（N5 动词各基础活用与 5 大复合句型），禁止用 N3/N2 高级语法炫技",
+  },
+};
+
+const JP_LEVEL_SPECS = {
+  N4: {
+    label: "JLPT N4 · 基础进阶档",
+    background: "日语处于 JLPT N4 进阶阶段（已掌握 N5 基础与常用变形，正在强化被动/使役/授受、条件形 〜ば/たら/なら、样态传闻与复合句）。",
+    scope: "卡在 JLPT N4 水平（可使用 N5 + N4 语法），禁止用 N2/N1 书面古语炫技",
+  },
+  N3: {
+    label: "JLPT N3 · 进阶过渡档",
+    background: "日语处于 JLPT N3 过渡阶段（正在巩固 〜おかげで/せいで、〜うちに、〜わけではない、〜ことになっている、〜に対して 等自然表达）。",
+    scope: "卡在 JLPT N3 实用日常/校园水平（可使用 N5–N3 语法），避免 N1 生硬书面语",
+  },
+};
+
+function buildJapanesePrompt({ promptCn, userDraft, reference, isRetest, japaneseWeek = 1, japaneseLevel = "" }) {
+  const lvlUpper = String(japaneseLevel || "").trim().toUpperCase();
+  const week = JP_WEEK_SPECS[japaneseWeek] ? japaneseWeek : 1;
+  const weekSpec = lvlUpper.includes("N3")
+    ? JP_LEVEL_SPECS.N3
+    : lvlUpper.includes("N4")
+      ? JP_LEVEL_SPECS.N4
+      : JP_WEEK_SPECS[week];
+  const scopeUnit = (lvlUpper.includes("N3") || lvlUpper.includes("N4")) ? "当前级别" : "当前周";
+  return [
+    "你是用户的「英日双语拆骨批改官」，当前执行【日语批改】。",
+    `【学生背景】当前学习进度为 ${weekSpec.label}：${weekSpec.background}`,
+    `【批改要求】${weekSpec.scope}；语气简洁直白犀利：`,
+    `【超纲容错】若用户主动写出了高于${scopeUnit}进度、但语法 100% 正确且地道自然的表达，必须判定正确，严禁以「超纲」为由判错或扣分；仅在 corrected_jp 示范中保持${scopeUnit}语法范围。`,
+    "1. praise_cn: 先用 1～2 句具体肯定写对的助词、语序、变形或词汇。",
+    "2. 语义完整性锚定（硬规则）：必须逐项核对中文原题里的【情态/体貌/否定/时态】（例如：可以/能/会、想、必须、正在、曾经、已经、不/没）。只要用户漏译或错译情态/时态，corrected_jp 绝不能跟着漏译！同时承认一切自然等价表达（例如表达“可以寄”时，「荷物を送ることができます」「荷物を送れます」「荷物が送れます」都算完全正确）。",
+    "3. bugs: 像编译器报错一样只报真实硬伤（无硬伤则为空数组 []，is_zero_bug 为 true）：",
+    "   - ① 助词错用/漏用（宾语 を、场所 で/に、判断句 B 后误插 が 等）",
+    "   - ② 语序（核心动词/谓语必须放句尾）",
+    "   - ③ 指示词混用（これ/それ/あれ 单飞，この/その/あの 接名词）",
+    "   - ④ 动词/形容词变形误拼或漏译情态/否定/时态（如「学ぶします」、漏译「可以/想/必须」）",
+    "   - ⑤ 外来语片假名拼写与词义误用（如把 ペン 写成英文 pen）",
+    "   - 【严禁误报/幻觉】：严禁把「提示/建议/可选优化/风格偏好」写进 bugs；严禁对用户已经写对的助词或词（如用户已写「荷物を」而解释说“可以保留を”）报错；original 与 fix 实质相同的条目严禁输出；不要把同一个漏译情态拆成两条重复计错。",
+    `4. corrected_jp: 零报错 ${weekSpec.label} 礼貌体修正版——必须完整还原中文原题的全部语义（含情态/否定/时态），且自身按上述规则必须 0 报错（绝不能让用户把你的修正版再提交时又报出新硬伤）；corrected_kana: 完整平假名（加必要空格分词）读音；casual_jp: 1 句自然简体口语对照。`,
+    "5. phonetics_alerts: 专门列出修正句中所有包含【长音】或【促音】的词（无则空数组 []），每项 { word, kind ('长音' | '促音' | '长音+促音'), tip_cn (提醒出声朗读两拍要点) }。",
+    isRetest
+      ? "6. retest_cn: 本次是复测验收，retest_cn 必须返回空字符串 \"\"，不再生成新的复测题。"
+      : "6. retest_cn: 若 is_zero_bug 为 true，retest_cn 返回空字符串 \"\"；若存在错误（is_zero_bug 为 false），必须生成 1 句专门针对本次 bugs 中核心语法错误（如助词 は/が/を/に/で、语序、动词或形容词变形、情态表达）的极简中文短句用于复测：严格控制在 15 个中文字以内，只使用最基础高频词汇（如学校、书、咖啡、老师、图书馆），严禁照抄原题，严禁引入新的复杂业务/职场生词（例如不得出现“客户沟通流程、系统记录、数据分析工具”这类增加词汇负担的新词）。",
+    "",
+    `中文原题：${promptCn || "（自由造句）"}`,
+    reference ? `参考表达（语义完整性锚点；用户写等价自然表达同样算对，但必须覆盖核心语义与情态）：${reference}` : "",
+    `用户日文作答：${userDraft}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function normalizeEnglishBugSpan(text) {
+  return String(text || "")
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeCompareText(text) {
+  const half = String(text || "").replace(/[\uFF01-\uFF5E]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0)
+  );
+  return half
+    .toLowerCase()
+    .replace(/[\s\u3000-\u303F!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~，。、；：？！“”‘’（）【】《》—…·]/g, "");
+}
+
+function calcBigramOverlap(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.length < 2 || b.length < 2) {
+    return a.includes(b) || b.includes(a)
+      ? Math.min(a.length, b.length) / Math.max(a.length, b.length)
+      : 0;
+  }
+  const countsA = new Map();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    countsA.set(bg, (countsA.get(bg) || 0) + 1);
+  }
+  let shared = 0;
+  const totalB = b.length - 1;
+  for (let i = 0; i < totalB; i++) {
+    const bg = b.slice(i, i + 2);
+    const cur = countsA.get(bg) || 0;
+    if (cur > 0) {
+      shared += 1;
+      countsA.set(bg, cur - 1);
+    }
+  }
+  return (2 * shared) / (a.length - 1 + totalB);
+}
+
+function isDuplicateRetest(promptCn, retestCn) {
+  const normPrompt = normalizeCompareText(promptCn);
+  const normRetest = normalizeCompareText(retestCn);
+  if (!normPrompt || !normRetest) return false;
+  if (normPrompt === normRetest) return true;
+  if (
+    normPrompt.length >= 4 &&
+    normRetest.length >= 4 &&
+    (normPrompt.includes(normRetest) || normRetest.includes(normPrompt))
+  ) {
+    return true;
+  }
+  return calcBigramOverlap(normPrompt, normRetest) >= 0.78;
+}
+
+const NON_ERROR_TAG_RE = /(?:提示|建议|优化|可选|备注|补充|说明|鼓励|表扬|润色|升级|进阶|风格|微调|选词建议|用词升级|表达优化|词汇提升|\b(?:tips?|suggestions?|style|stylistic|polish|upgrade|optional|enhancement|word\s*choice|phrasing|diction|vocabulary\s*upgrade|lexical\s*upgrade)\b)/i;
+const NON_ERROR_TAG_STRIP_RE = /(?:提示|建议|优化|可选|备注|补充|说明|鼓励|表扬|润色|升级|进阶|风格|微调|选词建议|用词升级|表达优化|词汇提升|\b(?:tips?|suggestions?|style|stylistic|polish|upgrade|optional|enhancement|word\s*choice|phrasing|diction|vocabulary\s*upgrade|lexical\s*upgrade)\b)/gi;
+const OPTIONAL_POLISH_REASON_RE = /(?:语法正确|本身没错|并没有错|没有语法错误|并无语法错误|可(?:以)?升级为|更地道|锦上添花|润色建议)/;
+const NEGATED_ERROR_REASON_RE = /(?:本身|其实|语法上?|并)?(?:没(?:有)?|无)(?:语法)?(?:错|误|问题)|没错|不错|无误/g;
+const HARD_ERROR_TAG_RE = /(?:错|漏|误|少|缺|多余|混用|硬伤|病|不合|情态|时态|否定|语序|变形|拼写|主谓一致|被动|语态|单复数|可数|不可数|冠词|介词|助词|指示词|连词|从句|标点|大小写|残句|逗号拼接|词性|搭配|词义|漏译|\b(?:subject[- ]?verb|agreement|tense|article|preposition|plural|singular|passive|spelling|punctuation|run[- ]?on|comma\s*splice|fragment)\b)/i;
+const KEEPABLE_REASON_RE = /(?:可以保留|无需修改|没问题|已经写对|原本正确|本来就对|完全正确|不用改)/;
+const MISSING_HINT_RE = /(?:漏|缺|省略|未写|没写|空)/;
+
+const JP_ORIGINAL_NOTE_RE = /(?:（[^）]*）|\([^)]*\)|「|」|『|』)/g;
+
+function stripJpOriginalNotes(rawOriginal) {
+  return String(rawOriginal || "").replace(JP_ORIGINAL_NOTE_RE, "").trim();
+}
+
+export function filterValidBugs(rawBugs, mode, userDraft = "") {
+  if (!Array.isArray(rawBugs)) return [];
+  const normDraft = normalizeCompareText(userDraft);
+  const draftHasKanji = /[\u4e00-\u9fff]/.test(normDraft);
+  const nonNoopBugs = rawBugs
+    .filter((b) => b && typeof b === "object")
+    .map((b) => ({
+      tag: String(b.tag || "语法问题"),
+      original: mode === "jp" ? stripJpOriginalNotes(b.original) : String(b.original || ""),
+      fix: String(b.fix || ""),
+      reason_cn: String(b.reason_cn || ""),
+    }))
+    .filter((b) => {
+      if (mode === "en") {
+        const origSpan = normalizeEnglishBugSpan(b.original);
+        const fixSpan = normalizeEnglishBugSpan(b.fix);
+        if (origSpan && fixSpan && origSpan === fixSpan) {
+          return false;
+        }
+      } else {
+        const normOrig = normalizeCompareText(b.original);
+        const normFix = normalizeCompareText(b.fix);
+        if (normOrig && normFix && normOrig === normFix) {
+          return false;
+        }
+      }
+      const reasonForHardCheck = b.reason_cn.replace(NEGATED_ERROR_REASON_RE, "");
+      if (
+        NON_ERROR_TAG_RE.test(b.tag) &&
+        !HARD_ERROR_TAG_RE.test(b.tag.replace(NON_ERROR_TAG_STRIP_RE, "")) &&
+        !HARD_ERROR_TAG_RE.test(reasonForHardCheck)
+      ) {
+        return false;
+      }
+      if (
+        mode === "en" &&
+        OPTIONAL_POLISH_REASON_RE.test(b.reason_cn) &&
+        !HARD_ERROR_TAG_RE.test(b.tag) &&
+        !HARD_ERROR_TAG_RE.test(reasonForHardCheck)
+      ) {
+        return false;
+      }
+      const normOrig = normalizeCompareText(b.original);
+      const normFix = normalizeCompareText(b.fix);
+      if (KEEPABLE_REASON_RE.test(b.reason_cn) && (!normFix || normOrig === normFix || (normOrig && normFix.includes(normOrig)))) {
+        return false;
+      }
+      return true;
+    });
+
+  if (mode !== "jp" || !normDraft) {
+    return nonNoopBugs;
+  }
+
+  return nonNoopBugs.filter((b) => {
+    const normOrig = normalizeCompareText(b.original);
+    const origHasKanji = /[\u4e00-\u9fff]/.test(normOrig);
+    if (!draftHasKanji && origHasKanji) {
+      return true;
+    }
+    if (
+      normOrig.length >= 2 &&
+      !MISSING_HINT_RE.test(b.tag) &&
+      !MISSING_HINT_RE.test(b.reason_cn) &&
+      !normDraft.includes(normOrig)
+    ) {
+      if (draftHasKanji && origHasKanji) {
+        const kanaPart = normOrig.replace(/[\u4e00-\u9fff]/g, "");
+        if (kanaPart.length >= 2 && normDraft.includes(kanaPart)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return true;
+  });
+}
+
+const ESSAY_BASIC_STOPWORDS = new Set([
+  "that", "this", "with", "from", "have", "will", "would", "could", "should",
+  "been", "were", "they", "them", "their", "there", "about", "into", "more",
+  "very", "some", "also", "only", "when", "what", "which", "your", "just",
+  "like", "than", "then", "make", "many", "much", "good", "time", "need",
+  "want", "know", "think", "because", "while", "where", "here", "does",
+  "doing", "done", "each", "both", "such", "other", "well", "even", "over",
+]);
+
+function computeEssayBandCap(userDraft, wordCount, bugsLen, taskType) {
+  const effectiveWords = Number(wordCount) > 0
+    ? Number(wordCount)
+    : String(userDraft || "").trim().split(/\s+/).filter(Boolean).length;
+  const isEmail = taskType === "write_email";
+  let cap = 6.0;
+  const reasons = [];
+
+  if (effectiveWords < 45) {
+    cap = Math.min(cap, 3.0);
+    reasons.push("篇幅严重不足");
+  } else if (effectiveWords < (isEmail ? 65 : 80)) {
+    cap = Math.min(cap, 4.0);
+    reasons.push("篇幅偏短");
+  }
+
+  if (bugsLen >= 4) {
+    cap = Math.min(cap, 3.5);
+    reasons.push("硬伤较多");
+  } else if (bugsLen >= 2) {
+    cap = Math.min(cap, 4.0);
+    reasons.push("存在多处语病");
+  } else if (bugsLen >= 1) {
+    cap = Math.min(cap, 4.5);
+    reasons.push("存在语法/搭配硬伤");
+  }
+
+  if (cap >= 5.5) {
+    const minTargetWords = isEmail ? 80 : 100;
+    const minUniqueContent = isEmail ? 24 : 28;
+    const sentenceCount = String(userDraft || "")
+      .split(/[.!?]+/)
+      .filter((s) => s.trim().length > 0).length;
+    const contentWords = (String(userDraft || "").toLowerCase().match(/[a-z]{4,}/g) || [])
+      .filter((w) => !ESSAY_BASIC_STOPWORDS.has(w));
+    const uniqueCount = new Set(contentWords).size;
+    const diversity = contentWords.length > 0 ? uniqueCount / contentWords.length : 0;
+    const meetsRichness =
+      effectiveWords >= minTargetWords &&
+      bugsLen === 0 &&
+      sentenceCount >= 3 &&
+      uniqueCount >= minUniqueContent &&
+      diversity >= 0.50;
+    if (!meetsRichness) {
+      cap = Math.min(cap, 5.0);
+      reasons.push("词汇/句式丰富度或篇幅未达 5.5 门槛");
+    }
+  }
+
+  return { cap, reasons };
+}
+
+export function normalizeGradeResult(raw, mode, userDraft = "", opts = {}) {
+  const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const isEssayMode = mode === "en" && Boolean(opts?.isEssayMode);
+  const taskType = opts?.taskType === "write_email" ? "write_email" : "academic_discussion";
+  const rawBugsCount = Array.isArray(obj.bugs) ? obj.bugs.length : 0;
+  const bugs = filterValidBugs(obj.bugs, mode, userDraft);
+  const droppedAnyBug = rawBugsCount > bugs.length;
+  const isZeroBug = droppedAnyBug
+    ? bugs.length === 0
+    : (typeof obj.is_zero_bug === "boolean" ? (obj.is_zero_bug && bugs.length === 0) : bugs.length === 0);
+  const base = {
+    praise_cn: String(obj.praise_cn || (isZeroBug ? "句型骨架准确，暂无编译级错误。" : "")),
+    is_zero_bug: isZeroBug,
+    bugs,
+    retest_cn: isZeroBug ? "" : String(obj.retest_cn || ""),
+  };
+  if (mode === "jp") {
+    const alerts = Array.isArray(obj.phonetics_alerts)
+      ? obj.phonetics_alerts
+          .filter((a) => a && typeof a === "object" && (a.word || a.tip_cn))
+          .map((a) => ({
+            word: String(a.word || ""),
+            kind: String(a.kind || "长/促音"),
+            tip_cn: String(a.tip_cn || ""),
+          }))
+      : [];
+    return {
+      ...base,
+      corrected_jp: String(obj.corrected_jp || ""),
+      corrected_kana: String(obj.corrected_kana || ""),
+      casual_jp: String(obj.casual_jp || ""),
+      phonetics_alerts: alerts,
+    };
+  }
+  const legoBlocks = Array.isArray(obj.lego_blocks)
+    ? obj.lego_blocks.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+  let rawBand = String(obj.toefl_score_band || "");
+  let rubricCn = String(obj.rubric_cn || "");
+  let band6Val = null;
+  let cefrLevel = "";
+  let toeflBand6 = "";
+
+  if (isEssayMode) {
+    band6Val = parseBand6(rawBand);
+    cefrLevel = String(obj.cefr_level || "").trim() || cefrFromBand6(band6Val);
+    if (band6Val !== null) {
+      const { cap, reasons } = computeEssayBandCap(userDraft, opts?.wordCount, bugs.length, taskType);
+      if (band6Val > cap) {
+        band6Val = cap;
+        rawBand = `${band6Val.toFixed(1)}/6.0`;
+        cefrLevel = cefrFromBand6(band6Val);
+        const reasonSuffix = reasons.length ? `（${reasons[0]}）` : "";
+        rubricCn = `${rubricCn}${rubricCn ? " " : ""}（已按 2026 ETS 硬标准封顶至 ${band6Val.toFixed(1)}/6.0${reasonSuffix}）`;
+      }
+      toeflBand6 = `${band6Val.toFixed(1)}/6.0${cefrLevel ? " · " + cefrLevel : ""}`;
+    }
+  }
+
+  const out = {
+    ...base,
+    toefl_score_band: rawBand,
+    toefl_band_6: toeflBand6,
+    band_6_num: band6Val,
+    cefr_level: cefrLevel,
+    rubric_cn: rubricCn,
+    corrected_en: String(obj.corrected_en || ""),
+    lego_blocks: legoBlocks,
+  };
+  if (obj.task_fulfillment_cn || obj.coherence_cn || obj.language_cn) {
+    out.task_fulfillment_cn = String(obj.task_fulfillment_cn || "");
+    out.coherence_cn = String(obj.coherence_cn || "");
+    out.language_cn = String(obj.language_cn || "");
+  }
+  return out;
+}
+
+async function callGemini({
+  apiKey,
+  promptText,
+  schema,
+  mode,
+  timeoutMs,
+  models = MODEL_CHAIN,
+  userDraft = "",
+  gradeOpts = {},
+}) {
+  let lastError = "Gemini 请求失败";
+  for (const model of models) {
+    const url = GEMINI_ENDPOINT.replace("{model}", model).replace(
+      "{apiKey}",
+      encodeURIComponent(apiKey)
+    );
+    const generationConfig = {
+      temperature: 0.2,
+      responseMimeType: "application/json",
+      responseSchema: schema,
+    };
+    if (model.startsWith("gemini-4") || model.startsWith("gemini-3")) {
+      generationConfig.thinkingConfig = { thinkingLevel: "low" };
+    }
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: promptText }] }],
+          generationConfig,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => "");
+        lastError = `模型 ${model} 返回状态 ${resp.status}${errText ? ": " + errText.slice(0, 120) : ""}`;
+        if (/location is not supported/i.test(errText)) {
+          break;
+        }
+        continue;
+      }
+      const rawJson = await resp.json();
+      const parsed = extractGeminiJson(rawJson);
+      return { model, result: normalizeGradeResult(parsed, mode, userDraft, gradeOpts) };
+    } catch (err) {
+      lastError = `${model}: ${err?.message || "网络超时"}`;
+    }
+  }
+  throw new Error(lastError);
+}
+
+async function callDeepSeek({ apiKey, promptText, mode, timeoutMs, systemPromptOverride = "", userDraft = "", gradeOpts = {} }) {
+  const systemPrompt = systemPromptOverride || (mode === "jp" ? DEEPSEEK_JP_SYSTEM : DEEPSEEK_EN_SYSTEM);
+  const resp = await fetch(DEEPSEEK_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: DEEPSEEK_MODEL,
+      temperature: 0.2,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: promptText },
+      ],
+    }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => "");
+    throw new Error(
+      `DeepSeek 返回状态 ${resp.status}${errText ? ": " + errText.slice(0, 120) : ""}`
+    );
+  }
+  const rawJson = await resp.json();
+  const content = String(rawJson?.choices?.[0]?.message?.content || "").trim();
+  if (!content) {
+    throw new Error("DeepSeek 返回空响应");
+  }
+  const parsed = JSON.parse(stripJsonFences(content));
+  return { model: DEEPSEEK_MODEL, result: normalizeGradeResult(parsed, mode, userDraft, gradeOpts) };
+}
+
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Allow": "POST, OPTIONS",
+    },
+  });
+}
+
+export async function onRequestPost(context) {
+  const originCheck = isAllowedOrigin(context?.request, context?.env);
+  if (!originCheck.ok) {
+    return jsonResponse({ error: "不允许的请求来源。" }, 403);
+  }
+  const authCheck = checkSiteAccessToken(context?.request, context?.env);
+  if (!authCheck.ok) {
+    return jsonResponse({ error: "访问凭证无效或缺失。" }, 401);
+  }
+
+  const geminiKey = String(context?.env?.GEMINI_API_KEY || "").trim();
+  const deepseekKey = String(context?.env?.DEEPSEEK_API_KEY || "").trim();
+  if (!geminiKey && !deepseekKey) {
+    return jsonResponse(
+      {
+        error:
+          "尚未在 Cloudflare Pages 配置 GEMINI_API_KEY 或 DEEPSEEK_API_KEY 环境变量（Settings → Variables and Secrets）。",
+      },
+      503
+    );
+  }
+
+  const parsedBody = await readJsonWithLimit(context.request, MAX_JSON_BODY_BYTES);
+  if (!parsedBody.ok) {
+    return jsonResponse({ error: parsedBody.error }, parsedBody.status);
+  }
+  const body = parsedBody.data;
+
+  const mode = body?.mode === "jp" ? "jp" : body?.mode === "en" ? "en" : "";
+  if (!mode) {
+    return jsonResponse({ error: "mode 仅支持 'en' 或 'jp'。" }, 400);
+  }
+
+  const isEssayMode = mode === "en" && body?.writing_mode === "essay";
+  const userDraft = String(body?.user_draft || "").trim();
+  if (!userDraft) {
+    return jsonResponse({ error: isEssayMode ? "请先写下你的英文作文，再提交评分。" : "请先写下你的句子，再提交批改。" }, 400);
+  }
+  const maxDraftLen = isEssayMode ? 3500 : 1200;
+  if (userDraft.length > maxDraftLen) {
+    return jsonResponse({ error: `作答内容过长（请控制在 ${maxDraftLen} 字以内）。` }, 400);
+  }
+
+  const promptCn = String(body?.prompt_cn || "").trim().slice(0, 600);
+  const scenarioText = String(body?.scenario_text || "").trim().slice(0, 1800);
+  const reference = String(body?.reference || "").trim().slice(0, 800);
+  const isRetest = isEssayMode ? true : Boolean(body?.is_retest);
+  const rawWeek = Number(body?.japanese_week);
+  const japaneseWeek = Number.isFinite(rawWeek)
+    ? Math.min(4, Math.max(1, Math.round(rawWeek)))
+    : 1;
+  const japaneseLevel = String(body?.japanese_level || "").trim().slice(0, 32);
+
+  const taskType = body?.task_type === "write_email" ? "write_email" : "academic_discussion";
+  const wordCount = userDraft.split(/\s+/).filter(Boolean).length;
+  const promptText =
+    mode === "en"
+      ? (isEssayMode
+          ? buildEnglishEssayPrompt({ taskType, scenarioText, userDraft, wordCount })
+          : buildEnglishPrompt({ promptCn, userDraft, reference, isRetest, taskType }))
+      : buildJapanesePrompt({ promptCn, userDraft, reference, isRetest, japaneseWeek, japaneseLevel });
+
+  const schema = mode === "en" ? (isEssayMode ? EN_ESSAY_SCHEMA : EN_SCHEMA) : JP_SCHEMA;
+  const dsSystem = isEssayMode ? DEEPSEEK_EN_ESSAY_SYSTEM : "";
+  const gradeOpts = { isEssayMode, wordCount, taskType };
+  const colo = String(context?.request?.cf?.colo || "").trim().toUpperCase();
+  const canUseGeminiFallback = Boolean(geminiKey) && !GEMINI_RESTRICTED_COLOS.has(colo);
+
+  const attempts = [];
+  if (deepseekKey) {
+    attempts.push({
+      provider: "deepseek",
+      run: (text) => callDeepSeek({ apiKey: deepseekKey, promptText: text, mode, timeoutMs: 24000, systemPromptOverride: dsSystem, userDraft, gradeOpts }),
+      retry: (text) => callDeepSeek({ apiKey: deepseekKey, promptText: text, mode, timeoutMs: 14000, systemPromptOverride: dsSystem, userDraft, gradeOpts }),
+    });
+    if (canUseGeminiFallback) {
+      attempts.push({
+        provider: "gemini",
+        run: (text) =>
+          callGemini({
+            apiKey: geminiKey,
+            promptText: text,
+            schema,
+            mode,
+            timeoutMs: 12000,
+            models: ["gemini-4-hydrogen"],
+            userDraft,
+            gradeOpts,
+          }),
+        retry: (text) =>
+          callGemini({
+            apiKey: geminiKey,
+            promptText: text,
+            schema,
+            mode,
+            timeoutMs: 10000,
+            models: ["gemini-4-hydrogen"],
+            userDraft,
+            gradeOpts,
+          }),
+      });
+    }
+  } else {
+    attempts.push({
+      provider: "gemini",
+      run: (text) =>
+        callGemini({
+          apiKey: geminiKey,
+          promptText: text,
+          schema,
+          mode,
+          timeoutMs: 16000,
+          userDraft,
+          gradeOpts,
+        }),
+      retry: (text) =>
+        callGemini({
+          apiKey: geminiKey,
+          promptText: text,
+          schema,
+          mode,
+          timeoutMs: 10000,
+          userDraft,
+          gradeOpts,
+        }),
+    });
+  }
+
+  let lastError = "批改请求失败";
+  for (const attempt of attempts) {
+    try {
+      const out = await attempt.run(promptText);
+      if (isRetest) {
+        if (out?.result) {
+          out.result.retest_cn = "";
+        }
+      } else if (out?.result?.retest_cn && isDuplicateRetest(promptCn, out.result.retest_cn)) {
+        const dedupePrompt = [
+          promptText,
+          "",
+          `【重要纠偏】你刚才生成的 retest_cn（"${out.result.retest_cn}"）与中文原题（"${promptCn}"）完全相同或高度雷同！`,
+          "请必须更换全新的场景、主语和核心名词/动词，重新生成 1 句考查同一语法骨架的不同中文短句放入 retest_cn（严格 15 个中文字以内、只用基础高频词汇），严禁照抄或复用原题词汇。",
+        ].join("\n");
+        let replaced = false;
+        try {
+          const retryOut = await attempt.retry(dedupePrompt);
+          const candidateRetest = String(retryOut?.result?.retest_cn || "").trim();
+          if (candidateRetest && !isDuplicateRetest(promptCn, candidateRetest)) {
+            out.result.retest_cn = candidateRetest;
+            replaced = true;
+          }
+        } catch (_) {}
+        if (!replaced) {
+          out.result.retest_cn = "";
+        }
+      }
+      return jsonResponse({
+        ok: true,
+        mode,
+        model: out.model,
+        provider: attempt.provider,
+        colo,
+        result: out.result,
+      });
+    } catch (err) {
+      lastError = err?.message || "请求超时";
+    }
+  }
+
+  const coloNote = colo ? ` [${colo}]` : "";
+  return jsonResponse(
+    {
+      error: `批改服务暂时不可用${coloNote}，请稍后重试（${lastError}）。`,
+    },
+    502
+  );
+}

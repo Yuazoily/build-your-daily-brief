@@ -1,0 +1,1214 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  mergeDailyProgress,
+  computeEnInputProgress,
+  computeEnBuilderProgress,
+  computeToeflBandProfile,
+  gradeJpBuilderOrder,
+} from "../functions/_lib/sync_merge.js";
+import { onRequestPost, onRequestGet } from "../functions/api/sync.js";
+
+function createMockDb(initialRows = {}, initialCards = [], options = {}) {
+  const rows = new Map();
+  for (const [key, val] of Object.entries(initialRows)) {
+    rows.set(key, {
+      payload: JSON.stringify(val),
+      updated_at: val.updated_at ?? null,
+    });
+  }
+  const cards = initialCards.map((c) => ({ ...c }));
+  const streakDates = new Set(options.streakDates || []);
+  let batchCalls = 0;
+  let conflictHookUsed = false;
+
+  function makeStmt(sql) {
+    let bindings = [];
+    return {
+      sql,
+      bind(...args) {
+        bindings = args;
+        return this;
+      },
+      async first() {
+        if (sql.includes("FROM daily_progress")) {
+          const [userId, studyDate, kind] = bindings;
+          return rows.get(`${userId}:${studyDate}:${kind}`) || null;
+        }
+        if (sql.includes("COUNT(*) AS cnt") && sql.includes("FROM review_cards")) {
+          const [userId] = bindings;
+          const cnt = cards.filter((c) => c.user_id === userId && Number(c.archived) === 1).length;
+          return { cnt };
+        }
+        return null;
+      },
+      async all() {
+        if (sql.includes("FROM daily_progress")) {
+          const [userId, studyDate] = bindings;
+          if (sql.includes("kind = 'en_metrics'") || sql.includes("kind = 'jp_metrics'")) {
+            const targetKind = sql.includes("kind = 'jp_metrics'") ? "jp_metrics" : "en_metrics";
+            const limit = targetKind === "jp_metrics" ? 30 : 14;
+            const out = [];
+            for (const [k, v] of rows.entries()) {
+              const parts = k.split(":");
+              if (parts[0] === userId && parts[2] === targetKind) {
+                out.push({ study_date: parts[1], payload: v.payload });
+              }
+            }
+            out.sort((a, b) => b.study_date.localeCompare(a.study_date));
+            return { results: out.slice(0, limit) };
+          }
+          const results = [];
+          for (const [k, v] of rows.entries()) {
+            if (k.startsWith(`${userId}:${studyDate}:`)) {
+              results.push({ kind: k.split(":")[2], payload: v.payload });
+            }
+          }
+          return { results };
+        }
+        if (sql.includes("FROM streak_dates")) {
+          let list = Array.from(streakDates).sort();
+          if (sql.includes("ORDER BY study_date DESC")) {
+            list.reverse();
+          }
+          if (sql.includes("LIMIT 400")) {
+            list = list.slice(0, 400);
+          }
+          return { results: list.map((study_date) => ({ study_date })) };
+        }
+        if (sql.includes("FROM review_cards")) {
+          const [userId] = bindings;
+          let filtered = cards.filter((c) => c.user_id === userId);
+          if (sql.includes("archived = 0")) {
+            filtered = filtered.filter((c) => Number(c.archived) === 0);
+          } else if (sql.includes("archived = 1")) {
+            filtered = filtered.filter((c) => Number(c.archived) === 1);
+          }
+          if (sql.includes("ORDER BY completed_date DESC")) {
+            filtered.sort((a, b) =>
+              b.completed_date !== a.completed_date
+                ? b.completed_date.localeCompare(a.completed_date)
+                : b.id.localeCompare(a.id)
+            );
+          } else {
+            filtered.sort((a, b) =>
+              a.completed_date !== b.completed_date
+                ? a.completed_date.localeCompare(b.completed_date)
+                : a.id.localeCompare(b.id)
+            );
+          }
+          if (sql.includes("LIMIT 30")) {
+            filtered = filtered.slice(0, 30);
+          }
+          return { results: filtered };
+        }
+        return { results: [] };
+      },
+      async run() {
+        if (sql.includes("INSERT OR REPLACE INTO daily_progress")) {
+          const [userId, studyDate, kind, serialized, updatedAt] = bindings;
+          rows.set(`${userId}:${studyDate}:${kind}`, {
+            payload: serialized,
+            updated_at: updatedAt,
+          });
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT OR IGNORE INTO daily_progress")) {
+          const [userId, studyDate, kind, serialized, updatedAt] = bindings;
+          const k = `${userId}:${studyDate}:${kind}`;
+          if (rows.has(k)) {
+            return { success: true, meta: { changes: 0 } };
+          }
+          rows.set(k, { payload: serialized, updated_at: updatedAt });
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("UPDATE daily_progress")) {
+          const serialized = bindings[0];
+          const updatedAt = bindings[1];
+          const userId = bindings[2];
+          const studyDate = bindings[3];
+          const kind = bindings[4];
+          const k = `${userId}:${studyDate}:${kind}`;
+          if (!conflictHookUsed && typeof options.onFirstUpdate === "function") {
+            conflictHookUsed = true;
+            options.onFirstUpdate(rows);
+          }
+          const cur = rows.get(k);
+          if (!cur) return { success: true, meta: { changes: 0 } };
+          const expectNull = sql.includes("updated_at IS NULL");
+          const matched = expectNull
+            ? cur.updated_at === null || cur.updated_at === undefined
+            : cur.updated_at === bindings[5];
+          if (!matched) {
+            return { success: true, meta: { changes: 0 } };
+          }
+          rows.set(k, { payload: serialized, updated_at: updatedAt });
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT OR IGNORE INTO streak_dates") || sql.includes("INSERT OR REPLACE INTO streak_dates")) {
+          streakDates.add(bindings[1]);
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("DELETE FROM streak_dates")) {
+          streakDates.delete(bindings[1]);
+          return { success: true, meta: { changes: 1 } };
+        }
+        if (sql.includes("INSERT OR REPLACE INTO review_cards")) {
+          const [
+            user_id, id, kind, source_date, prompt, reference, hint_note,
+            user_draft, completed_date, next_review_date, interval_days,
+            passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            updated_at,
+          ] = bindings;
+          const record = {
+            user_id, id, kind, source_date, prompt, reference, hint_note,
+            user_draft, completed_date, next_review_date, interval_days,
+            passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            updated_at,
+          };
+          const idx = cards.findIndex((c) => c.user_id === user_id && c.id === id);
+          if (idx >= 0) cards[idx] = record;
+          else cards.push(record);
+          return { success: true, meta: { changes: 1 } };
+        }
+        return { success: true, meta: { changes: 1 } };
+      },
+    };
+  }
+
+  return {
+    rows,
+    cards,
+    streakDates,
+    get batchCalls() { return batchCalls; },
+    prepare(sql) {
+      return makeStmt(sql);
+    },
+    async batch(stmts) {
+      batchCalls += 1;
+      const results = [];
+      for (const stmt of stmts || []) {
+        results.push(await stmt.run());
+      }
+      return results;
+    },
+  };
+}
+
+test("mergeDailyProgress: completed-wins prevents stale false from overwriting completed en_input", () => {
+  // Device A completes en_input; Device B with stale cache submits { en_input: false, jp_grammar: true }
+  const afterA = mergeDailyProgress("tasks", {}, { en_input: true });
+  assert.equal(afterA.en_input, true);
+
+  const afterB = mergeDailyProgress("tasks", afterA, { en_input: false, jp_grammar: true });
+  assert.equal(afterB.en_input, true);
+  assert.equal(afterB.jp_grammar, true);
+});
+
+test("mergeDailyProgress: tolerates legacy records missing updated_at", () => {
+  const legacyExisting = { en_input: true };
+  const merged = mergeDailyProgress("tasks", legacyExisting, {
+    en_input: false,
+    jp_input: true,
+  });
+  assert.equal(merged.en_input, true);
+  assert.equal(merged.jp_input, true);
+
+  // Explicit newer reset unchecks only when reset_at > existing_ts
+  const timestampedExisting = { en_input: true, _updated_at: { en_input: 1000 } };
+  const resetMerged = mergeDailyProgress("tasks", timestampedExisting, {
+    en_input: false,
+    _reset_at: { en_input: 2000 },
+  });
+  assert.equal(resetMerged.en_input, false);
+});
+
+test("mergeDailyProgress: partial or empty payload preserves existing fields like jp_output", () => {
+  const afterA = mergeDailyProgress("tasks", {}, { en_input: true, jp_output: true });
+  const afterEmpty = mergeDailyProgress("tasks", afterA, {});
+  assert.equal(afterEmpty.en_input, true);
+  assert.equal(afterEmpty.jp_output, true);
+
+  const draftA = mergeDailyProgress("drafts", {}, {
+    today_jp_0: "私は図書館で勉強します。",
+    _ts: { today_jp_0: 1000 },
+  });
+  const draftB = mergeDailyProgress("drafts", draftA, {
+    today_en_0: "Although laptops are useful...",
+    _ts: { today_en_0: 1500 },
+  });
+  assert.equal(draftB.today_jp_0, "私は図書館で勉強します。");
+  assert.equal(draftB.today_en_0, "Although laptops are useful...");
+});
+
+test("functions/api/sync POST daily_patch performs read-merge-write and returns merged state", async () => {
+  const db = createMockDb({
+    "owner:2026-12-17:tasks": { en_input: true, jp_output: true },
+  });
+  const req = new Request("https://example.test/api/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "daily_patch",
+      date: "2026-12-17",
+      kind: "tasks",
+      patch: { en_input: false, jp_grammar: true },
+    }),
+  });
+  const resp = await onRequestPost({ env: { DB: db }, request: req });
+  assert.equal(resp.status, 200);
+  const body = await resp.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.merged.en_input, true);
+  assert.equal(body.merged.jp_grammar, true);
+  assert.equal(body.merged.jp_output, true);
+
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-17"),
+  });
+  const getBody = await getResp.json();
+  assert.equal(getBody.daily.tasks.en_input, true);
+  assert.equal(getBody.daily.tasks.jp_grammar, true);
+  assert.equal(getBody.daily.tasks.jp_output, true);
+});
+
+test("computeEnInputProgress: guards listening_blanks === [], undefined, and null with zero NaN", () => {
+  for (const blanks of [[], undefined, null]) {
+    const res = computeEnInputProgress({
+      listenDone: 4,
+      listenTotal: 4,
+      blankDone: 0,
+      listeningBlanks: blanks,
+      readDone: 4,
+      readTotal: 4,
+    });
+    assert.equal(Number.isNaN(res.ratio), false);
+    assert.equal(res.blankTotal, 0);
+    assert.equal(res.blankDone, 0);
+    assert.equal(res.allDone, true);
+    assert.equal(res.ratio, 1);
+  }
+  const emptyAll = computeEnInputProgress({});
+  assert.equal(Number.isNaN(emptyAll.ratio), false);
+  assert.equal(emptyAll.ratio, 0);
+  assert.equal(emptyAll.allDone, false);
+});
+
+test("app.js quiz gate audio-ended hint is non-blocking and updates hint on audio ended", () => {
+  const js = readFileSync("digest_app/web_assets/app.js", "utf8");
+  assert.ok(js.includes("toefl-audio-done-hint"));
+  assert.ok(js.includes('dataset.audioCompleted = "true"'));
+  assert.ok(!js.includes("gate.disabled = true"));
+  assert.ok(js.includes("getEnInputProgress()"));
+  assert.ok(js.includes("__SYNC_MERGE__"));
+  assert.ok(js.includes("tasksCacheByDate"));
+  assert.ok(js.includes("createDocumentFragment"));
+  assert.ok(js.includes("include_archived=1"));
+});
+
+test("functions/api/sync GET paginates archived review_cards (30 cap) and returns full list on include_archived=1", async () => {
+  const cards = [];
+  for (let i = 1; i <= 35; i += 1) {
+    const day = String(((i - 1) % 28) + 1).padStart(2, "0");
+    cards.push({
+      user_id: "owner",
+      id: `arch_${String(i).padStart(2, "0")}`,
+      kind: "en",
+      source_date: `2026-11-${day}`,
+      prompt: `Archived ${i}`,
+      reference: "Ref",
+      hint_note: "",
+      user_draft: "Draft",
+      completed_date: `2026-11-${day}`,
+      next_review_date: "",
+      interval_days: 30,
+      passed_count: 5,
+      archived: 1,
+    });
+  }
+  cards.push(
+    {
+      user_id: "owner",
+      id: "active_1",
+      kind: "en",
+      source_date: "2026-12-16",
+      prompt: "Active EN",
+      reference: "Ref",
+      hint_note: "",
+      user_draft: "Draft",
+      completed_date: "2026-12-16",
+      next_review_date: "2026-12-17",
+      interval_days: 1,
+      passed_count: 0,
+      archived: 0,
+    },
+    {
+      user_id: "owner",
+      id: "active_2",
+      kind: "jp",
+      source_date: "2026-12-17",
+      prompt: "Active JP",
+      reference: "Ref",
+      hint_note: "",
+      user_draft: "Draft",
+      completed_date: "2026-12-17",
+      next_review_date: "2026-12-18",
+      interval_days: 1,
+      passed_count: 0,
+      archived: 0,
+    }
+  );
+  const db = createMockDb({}, cards);
+
+  const pagedResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-17"),
+  });
+  assert.equal(pagedResp.status, 200);
+  const pagedBody = await pagedResp.json();
+  assert.equal(pagedBody.archived_total, 35);
+  assert.equal(pagedBody.has_more_archived, true);
+  // 2 active + 30 latest archived = 32 returned
+  assert.equal(pagedBody.history.length, 32);
+  assert.equal(pagedBody.history.filter((c) => !c.archived).length, 2);
+  assert.equal(pagedBody.history.filter((c) => c.archived).length, 30);
+
+  const fullResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-17&include_archived=1"),
+  });
+  assert.equal(fullResp.status, 200);
+  const fullBody = await fullResp.json();
+  assert.equal(fullBody.archived_total, 35);
+  assert.equal(fullBody.has_more_archived, false);
+  assert.equal(fullBody.history.length, 37);
+});
+
+test("functions/api/sync POST daily_patch retries on CAS conflict and preserves concurrent draft", async () => {
+  const db = createMockDb(
+    {
+      "owner:2026-12-17:drafts": {
+        today_en_0: "Initial draft",
+        _ts: { today_en_0: 1000 },
+        updated_at: "2026-12-17T01:00:00.000Z",
+      },
+    },
+    [],
+    {
+      onFirstUpdate(rows) {
+        // Simulate another device writing today_jp_0 concurrently before our UPDATE lands
+        rows.set("owner:2026-12-17:drafts", {
+          payload: JSON.stringify({
+            today_en_0: "Initial draft",
+            today_jp_0: " concurrent japanese draft",
+            _ts: { today_en_0: 1000, today_jp_0: 2500 },
+          }),
+          updated_at: "2026-12-17T01:00:05.000Z",
+        });
+      },
+    }
+  );
+  // Set updated_at column properly on initial row (separate from JSON payload field)
+  db.rows.set("owner:2026-12-17:drafts", {
+    payload: JSON.stringify({
+      today_en_0: "Initial draft",
+      _ts: { today_en_0: 1000 },
+    }),
+    updated_at: "2026-12-17T01:00:00.000Z",
+  });
+
+  const req = new Request("https://example.test/api/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "daily_patch",
+      date: "2026-12-17",
+      kind: "drafts",
+      patch: { today_en_0: "Updated EN draft", _ts: { today_en_0: 2000 } },
+    }),
+  });
+  const resp = await onRequestPost({ env: { DB: db }, request: req });
+  assert.equal(resp.status, 200);
+  const body = await resp.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.merged.today_en_0, "Updated EN draft");
+  assert.equal(body.merged.today_jp_0, " concurrent japanese draft");
+});
+
+test("gradeJpBuilderOrder handles exact, swappable_groups permutations, invalid verb/particle splits, and legacy fallback", () => {
+  const chunks = ["私は", "きのう", "食堂で", "友達と", "ラーメンを", "食べました。"];
+  const swappable = [["きのう", "食堂で", "友達と"]];
+  const accepted = [["きのう", "私は", "食堂で", "友達と", "ラーメンを", "食べました。"]];
+
+  // 1) Standard exact order
+  const exactRes = gradeJpBuilderOrder(chunks, chunks, accepted, swappable);
+  assert.equal(exactRes.isOk, true);
+  assert.equal(exactRes.matchType, "exact");
+
+  // 2) Reproduced real user case: 友達と / きのう / 食堂で permutation
+  const reproRes = gradeJpBuilderOrder(
+    ["私は", "友達と", "きのう", "食堂で", "ラーメンを", "食べました。"],
+    chunks,
+    accepted,
+    swappable
+  );
+  assert.equal(reproRes.isOk, true);
+  assert.equal(reproRes.matchType, "equivalent");
+  assert.ok(reproRes.message.includes("语法正确！教材推荐语序：私はきのう食堂で友達とラーメンを食べました。"));
+
+  // 3) Another valid permutation + accepted_orders match
+  const permRes = gradeJpBuilderOrder(
+    ["私は", "食堂で", "友達と", "きのう", "ラーメンを", "食べました。"],
+    chunks,
+    accepted,
+    swappable
+  );
+  assert.equal(permRes.isOk, true);
+  assert.equal(permRes.matchType, "equivalent");
+  assert.equal(
+    gradeJpBuilderOrder(accepted[0], chunks, accepted, swappable).isOk,
+    true
+  );
+
+  // 4) Reject verb NOT at sentence end even if chunks match
+  const verbFront = gradeJpBuilderOrder(
+    ["食べました。", "私は", "きのう", "食堂で", "友達と", "ラーメンを"],
+    chunks,
+    accepted,
+    swappable
+  );
+  assert.equal(verbFront.isOk, false);
+  assert.equal(verbFront.matchType, "wrong");
+
+  // 5) Reject particle detached from noun
+  const splitChunks = ["私は", "食堂", "で", "きのう", "食べました。"];
+  const badParticleOrder = gradeJpBuilderOrder(
+    ["私は", "で", "食堂", "きのう", "食べました。"],
+    splitChunks,
+    [],
+    [["食堂", "で"]]
+  );
+  assert.equal(badParticleOrder.isOk, false);
+
+  // 6) Backward compatibility when swappableGroups & acceptedOrders are missing
+  const legacyOk = gradeJpBuilderOrder(chunks, chunks, undefined, undefined);
+  assert.equal(legacyOk.isOk, true);
+  const legacyWrong = gradeJpBuilderOrder(
+    ["私は", "友達と", "きのう", "食堂で", "ラーメンを", "食べました。"],
+    chunks,
+    undefined,
+    undefined
+  );
+  assert.equal(legacyWrong.isOk, false);
+});
+
+test("Today 8-task sync backward compatibility (7-key legacy client <-> 8-key server) and en_builder kind", async () => {
+  const legacySevenTasks = {
+    shanbei: true,
+    en_input: true,
+    en_output: false,
+    jp_vocab: true,
+    jp_grammar: false,
+    jp_input: false,
+    jp_output: false,
+  };
+  const eightTaskServer = {
+    shanbei: true,
+    en_input: false,
+    en_builder: true,
+    en_output: false,
+    jp_vocab: false,
+    jp_grammar: false,
+    jp_input: false,
+    jp_output: false,
+  };
+
+  // Merging legacy 7-key payload into 8-key server keeps en_builder:true and completed keys
+  const merged = mergeDailyProgress("tasks", eightTaskServer, legacySevenTasks);
+  assert.equal(merged.shanbei, true);
+  assert.equal(merged.en_input, true);
+  assert.equal(merged.en_builder, true);
+  assert.equal(merged.jp_vocab, true);
+  assert.equal(merged.en_output, false);
+
+  // Merging 8-key server back onto 7-key client preserves completed keys and receives en_builder
+  const reverseMerged = mergeDailyProgress("tasks", legacySevenTasks, eightTaskServer);
+  assert.equal(reverseMerged.en_input, true);
+  assert.equal(reverseMerged.en_builder, true);
+  assert.equal(reverseMerged.jp_vocab, true);
+
+  // computeEnBuilderProgress
+  assert.deepEqual(computeEnBuilderProgress({ done: 5, total: 5 }), { done: 5, total: 5, allDone: true });
+  assert.deepEqual(computeEnBuilderProgress({ done: 4, total: 5 }), { done: 4, total: 5, allDone: false });
+
+  // functions/api/sync supports kind="en_builder" daily_patch and initializes en_builder in GET
+  const db = createMockDb();
+  const postResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "2026-12-17",
+        kind: "en_builder",
+        patch: { 0: [1, 0, 2, 3, 4] },
+      }),
+    }),
+  });
+  assert.equal(postResp.status, 200);
+  const postBody = await postResp.json();
+  assert.equal(postBody.ok, true);
+  assert.deepEqual(postBody.merged["0"], [1, 0, 2, 3, 4]);
+
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-17"),
+  });
+  const getBody = await getResp.json();
+  assert.deepEqual(getBody.daily.en_builder["0"], [1, 0, 2, 3, 4]);
+});
+
+test("en_speaking check-in task merges cleanly and remains backward compatible with legacy 8-task payloads", () => {
+  const legacyEightTasks = {
+    shanbei: true,
+    en_input: true,
+    en_builder: true,
+    en_output: false,
+    jp_vocab: true,
+    jp_grammar: false,
+    jp_input: false,
+    jp_output: false,
+  };
+  const nineTaskServer = {
+    ...legacyEightTasks,
+    en_speaking: true,
+    en_input: false,
+  };
+  const mergedIntoServer = mergeDailyProgress("tasks", nineTaskServer, legacyEightTasks);
+  assert.equal(mergedIntoServer.en_speaking, true);
+  assert.equal(mergedIntoServer.en_input, true);
+  assert.equal(mergedIntoServer.en_builder, true);
+
+  const mergedIntoLegacy = mergeDailyProgress("tasks", legacyEightTasks, nineTaskServer);
+  assert.equal(mergedIntoLegacy.en_speaking, true);
+  assert.equal(mergedIntoLegacy.en_input, true);
+  assert.equal(mergedIntoLegacy.jp_vocab, true);
+});
+
+test("B1: mergeDailyProgress('tasks') prevents stale true from overriding newer explicit _reset_at", () => {
+  const afterReset = {
+    en_input: false,
+    _reset_at: { en_input: 5000 },
+    _updated_at: { en_input: 2000 },
+  };
+  const staleIncoming = {
+    en_input: true,
+    _updated_at: { en_input: 4000 },
+  };
+  const merged = mergeDailyProgress("tasks", afterReset, staleIncoming);
+  assert.equal(merged.en_input, false);
+  assert.equal(merged._reset_at.en_input, 5000);
+
+  // Newer explicit re-completion still wins
+  const freshIncoming = {
+    en_input: true,
+    _updated_at: { en_input: 6000 },
+  };
+  const recompleted = mergeDailyProgress("tasks", afterReset, freshIncoming);
+  assert.equal(recompleted.en_input, true);
+});
+
+test("B2: mergeDailyProgress clears jp_builder and en_builder keys on explicit null", () => {
+  for (const kind of ["jp_builder", "en_builder"]) {
+    const existing = { 0: [1, 0, 2], 1: [0, 1] };
+    const cleared = mergeDailyProgress(kind, existing, { 0: null });
+    assert.equal(cleared[0], undefined);
+    assert.deepEqual(cleared[1], [0, 1]);
+  }
+  // Quiz still preserves existing answer on null
+  const quizMerged = mergeDailyProgress("quiz", { "en_listen-0": 2 }, { "en_listen-0": null });
+  assert.equal(quizMerged["en_listen-0"], 2);
+});
+
+test("B4 & P1: sync GET returns newest 400 streak_dates ascending and bulk_import uses batching", async () => {
+  const allDates = [];
+  const base = Date.UTC(2025, 0, 1);
+  for (let i = 0; i < 420; i += 1) {
+    allDates.push(new Date(base + i * 86400000).toISOString().slice(0, 10));
+  }
+  const db = createMockDb({}, [], { streakDates: allDates.slice(0, 360) });
+
+  // bulk_import 60 new streak dates + 2 review cards (should batch in chunks of 50)
+  const importResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "bulk_import",
+        streak_dates: allDates.slice(360),
+        history: [
+          { id: "c1", kind: "en", completed_date: "2026-01-01", passed_count: 1, archived: false },
+          { id: "c2", kind: "jp", completed_date: "2026-01-02", passed_count: 0, archived: false },
+        ],
+      }),
+    }),
+  });
+  assert.equal(importResp.status, 200);
+  assert.ok(db.batchCalls >= 2);
+  assert.equal(db.cards.length, 2);
+
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-02-24"),
+  });
+  const getBody = await getResp.json();
+  assert.equal(getBody.streak_dates.length, 400);
+  assert.equal(getBody.streak_dates[0], allDates[20]);
+  assert.equal(getBody.streak_dates[399], allDates[419]);
+});
+
+test("en_metrics merge, computeToeflBandProfile (2026 1.0–6.0 rounding), and sync GET recent_en_metrics", async () => {
+  const m1 = mergeDailyProgress(
+    "en_metrics",
+    { reading: { done: 2, correct: 1, total: 4, wrong_tags: ["[Inference]"] } },
+    {
+      reading: { done: 4, correct: 3, total: 4, wrong_tags: ["[Inference]", "[Negative Factual]"] },
+      speaking: { band: 4.5, pron_score: 82, red_words: ["schedule"] },
+    }
+  );
+  assert.equal(m1.reading.done, 4);
+  assert.equal(m1.reading.correct, 3);
+  assert.deepEqual(m1.reading.wrong_tags, ["[Inference]", "[Negative Factual]"]);
+  assert.equal(m1.speaking.band, 4.5);
+
+  const profile = computeToeflBandProfile([
+    {
+      date: "2026-12-19",
+      metrics: {
+        reading: { done: 4, correct: 4, total: 4, wrong_tags: [] },
+        listening: { done: 4, correct: 3, total: 4, wrong_tags: ["[Function]"] },
+        writing: { band: 5.0, mode: "essay" },
+        speaking: { band: 4.5, pron_score: 85, red_words: ["architecture"] },
+        cw: { done: 10, correct: 8, total: 10, wrong_words: ["sedimentation"] },
+      },
+    },
+    {
+      date: "2026-12-20",
+      metrics: {
+        listening: { done: 4, correct: 3, total: 4, wrong_tags: ["[Function]"] },
+      },
+    },
+  ]);
+  assert.equal(profile.days, 2);
+  assert.ok(profile.overall >= 4.5 && profile.overall <= 5.5);
+  assert.equal((profile.overall * 2) % 1, 0);
+  assert.equal(profile.weakTags[0].tag, "[Function]");
+  assert.equal(profile.weakTags[0].count, 2);
+  assert.deepEqual(profile.wrongWords, ["sedimentation"]);
+  assert.deepEqual(profile.redWords, ["architecture"]);
+
+  const db = createMockDb({
+    "owner:2026-12-19:en_metrics": { listening: { done: 4, correct: 2, total: 4, wrong_tags: ["[Function]"] } },
+    "owner:2026-12-20:en_metrics": { reading: { done: 4, correct: 4, total: 4, wrong_tags: [] } },
+  });
+  const resp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-20"),
+  });
+  const body = await resp.json();
+  assert.equal(body.recent_en_metrics.length, 2);
+  assert.equal(body.recent_en_metrics[0].date, "2026-12-19");
+  assert.equal(body.recent_en_metrics[1].date, "2026-12-20");
+});
+
+test("cw nested daily merge, computeEnInputProgress backwards compatibility, and review_cards metadata round-trip", async () => {
+  // 1) Nested cw merge preserves partial answers across devices & OR-merges checked
+  const mergedCw = mergeDailyProgress(
+    "cw",
+    { answers: { 0: "abc", 1: "" }, checked: false, updated_at: 100 },
+    { answers: { 1: "def", 2: "ghi" }, checked: true, updated_at: 200 }
+  );
+  assert.deepEqual(mergedCw.answers, { 0: "abc", 1: "def", 2: "ghi" });
+  assert.equal(mergedCw.checked, true);
+
+  // Explicit reset clears answers and checked; stale older payload does not resurrect
+  const clearedCw = mergeDailyProgress(
+    "cw",
+    mergedCw,
+    { answers: null, checked: false, reset_at: 300, updated_at: 300 }
+  );
+  assert.deepEqual(clearedCw.answers, {});
+  assert.equal(clearedCw.checked, false);
+  const afterStale = mergeDailyProgress(
+    "cw",
+    clearedCw,
+    { answers: { 0: "old" }, checked: true, updated_at: 250 }
+  );
+  assert.deepEqual(afterStale.answers, {});
+  assert.equal(afterStale.checked, false);
+
+  // 2) computeEnInputProgress backwards-compatible without cwTotal & includes cw when provided
+  const legacy = computeEnInputProgress({ listenDone: 4, listenTotal: 4, readDone: 4, readTotal: 4 });
+  assert.equal(legacy.total, 8);
+  assert.equal(legacy.done, 8);
+  assert.equal(legacy.cwTotal, 0);
+  assert.equal(legacy.allDone, true);
+
+  const withCw = computeEnInputProgress({
+    listenDone: 4, listenTotal: 4, readDone: 4, readTotal: 4, cwDone: 6, cwTotal: 10,
+  });
+  assert.equal(withCw.total, 18);
+  assert.equal(withCw.done, 14);
+  assert.equal(withCw.allDone, false);
+
+  // 3) sync.js persists & round-trips japanese_week, writing_mode, scenario_text + cw kind
+  const db = createMockDb();
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_card",
+        card: {
+          id: "jp_2026-12-22_0",
+          kind: "jp",
+          prompt: "我在图书馆看书。",
+          reference: "図書館で本を読みます。",
+          completed_date: "2026-12-22",
+          japanese_week: 1,
+        },
+      }),
+    }),
+  });
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_card",
+        card: {
+          id: "en_essay_2026-12-22",
+          kind: "en",
+          prompt: "Write an email",
+          reference: "Dear Professor...",
+          completed_date: "2026-12-22",
+          writing_mode: "essay",
+          scenario_text: "Ask for a lab extension.",
+        },
+      }),
+    }),
+  });
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "2026-12-22",
+        kind: "cw",
+        patch: { answers: { 0: "ing" }, checked: true, updated_at: 500 },
+      }),
+    }),
+  });
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-22"),
+  });
+  const body = await getResp.json();
+  const jpCard = body.history.find((c) => c.id === "jp_2026-12-22_0");
+  const essayCard = body.history.find((c) => c.id === "en_essay_2026-12-22");
+  assert.equal(jpCard.japanese_week, 1);
+  assert.equal(essayCard.writing_mode, "essay");
+  assert.equal(essayCard.scenario_text, "Ask for a lab extension.");
+  assert.deepEqual(body.daily.cw.answers, { 0: "ing" });
+  assert.equal(body.daily.cw.checked, true);
+});
+
+test("post-audit regressions: ensureSchema handles err.cause duplicate column & cw blocks untimestamped stale payloads", async () => {
+  // 1) Untimestamped stale incoming cw payload must NOT resurrect cleared state after reset_at
+  const cleared = { answers: {}, checked: false, reset_at: 1000, updated_at: 1000 };
+  const afterUntimestamped = mergeDailyProgress("cw", cleared, {
+    answers: { 0: "old_word" },
+    checked: true,
+  });
+  assert.deepEqual(afterUntimestamped.answers, {});
+  assert.equal(afterUntimestamped.checked, false);
+  assert.equal(afterUntimestamped.reset_at, 1000);
+
+  // 2) Cloudflare D1 wrapped Error('D1_ERROR', { cause: Error('SQLITE_ERROR: duplicate column name: ...') })
+  const freshSync = await import("../functions/api/sync.js?test-d1-cause=1");
+  const baseDb = createMockDb();
+  const batchSqls = [];
+  const wrappedAlterDb = {
+    async batch(stmts) {
+      for (const s of stmts) batchSqls.push(s.sql || "");
+      return baseDb.batch(stmts);
+    },
+    prepare(sql) {
+      if (String(sql).startsWith("ALTER TABLE")) {
+        return {
+          bind() { return this; },
+          async run() {
+            const err = new Error("D1_ERROR");
+            err.cause = new Error("SQLITE_ERROR: duplicate column name: japanese_week");
+            throw err;
+          },
+        };
+      }
+      return baseDb.prepare(sql);
+    },
+  };
+  const resp = await freshSync.onRequestGet({
+    env: { DB: wrappedAlterDb },
+    request: new Request("https://example.test/api/sync?date=2026-12-22"),
+  });
+  assert.equal(resp.status, 200);
+  const body = await resp.json();
+  assert.equal(body.ok, true);
+  assert.ok(
+    batchSqls.some((sql) =>
+      sql.includes("idx_daily_progress_user_kind_date") &&
+      sql.includes("daily_progress (user_id, kind, study_date DESC)")
+    ),
+    "ensureSchema must create idx_daily_progress_user_kind_date composite index"
+  );
+});
+
+test("jp_metrics merges per-section progress cleanly and sync GET returns 30-day recent_jp_metrics", async () => {
+  const merged = mergeDailyProgress(
+    "jp_metrics",
+    {
+      stage_key: "N5-W1",
+      updated_at: 1000,
+      vocab: { done: 2, correct: 1, total: 4 },
+      reading: { done: 2, correct: 2, total: 2 },
+    },
+    {
+      stage_key: "N5-W1",
+      updated_at: 2000,
+      vocab: { done: 4, correct: 3, total: 4 },
+      listening: { done: 3, correct: 3, total: 3 },
+    }
+  );
+  assert.equal(merged.stage_key, "N5-W1");
+  assert.deepEqual(merged.vocab, { done: 4, correct: 3, total: 4 });
+  assert.deepEqual(merged.reading, { done: 2, correct: 2, total: 2 });
+  assert.deepEqual(merged.listening, { done: 3, correct: 3, total: 3 });
+
+  const db = createMockDb();
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "2026-12-24",
+        kind: "jp_metrics",
+        patch: { stage_key: "N5-W1", vocab: { done: 4, correct: 4, total: 4 }, updated_at: 3000 },
+      }),
+    }),
+  });
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-24"),
+  });
+  assert.equal(getResp.status, 200);
+  const body = await getResp.json();
+  assert.ok(Array.isArray(body.recent_jp_metrics));
+  assert.equal(body.recent_jp_metrics.length, 1);
+  assert.equal(body.recent_jp_metrics[0].date, "2026-12-24");
+  assert.equal(body.recent_jp_metrics[0].metrics.stage_key, "N5-W1");
+  assert.deepEqual(body.recent_jp_metrics[0].metrics.vocab, { done: 4, correct: 4, total: 4 });
+});
+
+test("review_cards persists and round-trips japanese_level for N4/N3 cards", async () => {
+  const db = createMockDb();
+  const postResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "bulk_import",
+        history: [
+          {
+            id: "jp_2026-12-24_0",
+            kind: "jp",
+            source_date: "2026-12-24",
+            prompt: "请学姐帮我修改演讲稿。",
+            reference: "先輩に発表の原稿を直してもらいました。",
+            user_draft: "先輩に直してもらいました。",
+            japanese_week: 4,
+            japanese_level: "N4",
+            completed_date: "2026-12-24",
+            next_review_date: "2026-12-25",
+            interval_days: 1,
+            passed_count: 0,
+          },
+        ],
+      }),
+    }),
+  });
+  assert.equal(postResp.status, 200);
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-24"),
+  });
+  const body = await getResp.json();
+  const card = body.history.find((c) => c.id === "jp_2026-12-24_0");
+  assert.ok(card);
+  assert.equal(card.japanese_week, 4);
+  assert.equal(card.japanese_level, "N4");
+});
+
+test("news_state merges bookmarks/tombstones/read state with 21KB cap and round-trips via /api/sync", async () => {
+  // 1) Tombstone blocks stale saved item, newer re-bookmark overrides tombstone, read/unread resolve by timestamp
+  const existing = {
+    saved: [
+      { url: "https://a.test/1", title: "A1", category: "AI与工程", key_terms: ["AI · 人工智能"], updated_at: 1000 },
+      { url: "https://a.test/2", title: "A2", category: "日本动态", updated_at: 1000 },
+    ],
+    removed_saved: { "https://a.test/2": 2000 },
+    read_map: { "https://a.test/1": 1500, "https://a.test/3": 1000 },
+    unread_map: {},
+  };
+  const incoming = {
+    saved: [
+      { url: "https://a.test/2", title: "A2 stale", updated_at: 1500 },
+      { url: "https://a.test/4", title: "A4 new", updated_at: 3000 },
+    ],
+    removed_saved: { "https://a.test/4": 2500 },
+    read_map: { "https://a.test/4": 3100 },
+    unread_map: { "https://a.test/3": 2000 },
+  };
+  const merged = mergeDailyProgress("news_state", existing, incoming);
+  const urls = merged.saved.map((x) => x.url);
+  assert.deepEqual(urls, ["https://a.test/4", "https://a.test/1"]);
+  assert.equal(merged.removed_saved["https://a.test/2"], 2000);
+  assert.equal(merged.removed_saved["https://a.test/4"], undefined);
+  assert.ok(merged.read_map["https://a.test/1"] > 0);
+  assert.ok(merged.read_map["https://a.test/4"] > 0);
+  assert.equal(merged.read_map["https://a.test/3"], undefined);
+
+  // 2) Auto-trims below 21KB when bloated
+  const bigRead = {};
+  for (let i = 0; i < 120; i += 1) {
+    bigRead[`https://example.com/very-long-article-path-segment-${i}-${"x".repeat(220)}`] = 1000 + i;
+  }
+  const trimmed = mergeDailyProgress("news_state", {}, { read_map: bigRead });
+  assert.ok(JSON.stringify(trimmed).length <= 21000);
+
+  // 3) Round-trips through /api/sync POST daily_patch (0000-00-00, news_state) and GET
+  const db = createMockDb();
+  const postResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "0000-00-00",
+        kind: "news_state",
+        patch: {
+          saved: [{ url: "https://itmedia.co.jp/1", title: "半導体ニュース", category: "日本动态", key_terms: ["半導体 · 半导体"], updated_at: 5000 }],
+          read_map: { "https://itmedia.co.jp/1": 5100 },
+        },
+      }),
+    }),
+  });
+  assert.equal(postResp.status, 200);
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-24"),
+  });
+  assert.equal(getResp.status, 200);
+  const body = await getResp.json();
+  assert.equal(body.news_state.saved.length, 1);
+  assert.equal(body.news_state.saved[0].url, "https://itmedia.co.jp/1");
+  assert.equal(body.news_state.read_map["https://itmedia.co.jp/1"], 5100);
+});
+
+test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTERs, and ephemeral pruning preserves durable data", async () => {
+  const { pruneOldEphemeralProgress } = await import("../functions/api/sync.js");
+  const baseDb = createMockDb();
+
+  // 1) GET /api/sync enforces Origin whitelist (403) and SITE_ACCESS_TOKEN (401 / 200)
+  const r403 = await onRequestGet({
+    env: { DB: baseDb },
+    request: new Request("https://demo.example/api/sync?date=2026-12-24", {
+      headers: { Origin: "https://evil.example" },
+    }),
+  });
+  assert.equal(r403.status, 403);
+
+  const r401 = await onRequestGet({
+    env: { DB: baseDb, SITE_ACCESS_TOKEN: "secret-123" },
+    request: new Request("https://demo.example/api/sync?date=2026-12-24"),
+  });
+  assert.equal(r401.status, 401);
+
+  const r200Bearer = await onRequestGet({
+    env: { DB: baseDb, SITE_ACCESS_TOKEN: "secret-123" },
+    request: new Request("https://demo.example/api/sync?date=2026-12-24", {
+      headers: { Authorization: "Bearer secret-123" },
+    }),
+  });
+  assert.equal(r200Bearer.status, 200);
+
+  const r200Header = await onRequestGet({
+    env: { DB: baseDb, SITE_ACCESS_TOKEN: "secret-123" },
+    request: new Request("https://demo.example/api/sync?date=2026-12-24", {
+      headers: { "X-Site-Access-Token": "secret-123" },
+    }),
+  });
+  assert.equal(r200Header.status, 200);
+
+  // 2) ensureSchema keeps PRAGMA out of batch() and skips all ALTER TABLE calls when columns exist
+  const freshSync = await import("../functions/api/sync.js?test-pragma-skip=1");
+  let alterCalls = 0;
+  let pragmaCalls = 0;
+  const pragmaDb = {
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) {
+        assert.equal(
+          String(s.sql || "").toUpperCase().includes("PRAGMA"),
+          false,
+          "PRAGMA must never be sent inside db.batch()"
+        );
+        out.push(await s.run());
+      }
+      return out;
+    },
+    prepare(sql) {
+      if (String(sql).includes("PRAGMA table_info(review_cards)")) {
+        pragmaCalls += 1;
+        return {
+          async all() {
+            return {
+              results: [
+                { name: "id" },
+                { name: "japanese_week" },
+                { name: "japanese_level" },
+                { name: "writing_mode" },
+                { name: "scenario_text" },
+              ],
+            };
+          },
+        };
+      }
+      if (String(sql).startsWith("ALTER TABLE")) {
+        alterCalls += 1;
+        return {
+          bind() { return this; },
+          async run() { throw new Error("ALTER should have been skipped"); },
+        };
+      }
+      return baseDb.prepare(sql);
+    },
+  };
+  const pragmaResp = await freshSync.onRequestGet({
+    env: { DB: pragmaDb },
+    request: new Request("https://example.test/api/sync?date=2026-12-24"),
+  });
+  assert.equal(pragmaResp.status, 200);
+  assert.equal(pragmaCalls, 1);
+  assert.equal(alterCalls, 0);
+
+  // 2b) ensureSchema gracefully falls back to ALTER TABLE loop if standalone PRAGMA throws
+  const fallbackSync = await import("../functions/api/sync.js?test-pragma-throw=1");
+  let fallbackAlterCalls = 0;
+  const throwingPragmaDb = {
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) {
+        assert.equal(String(s.sql || "").toUpperCase().includes("PRAGMA"), false);
+        out.push(await s.run());
+      }
+      return out;
+    },
+    prepare(sql) {
+      if (String(sql).includes("PRAGMA table_info(review_cards)")) {
+        return {
+          async all() {
+            throw new Error("D1_ERROR: PRAGMA not supported");
+          },
+        };
+      }
+      if (String(sql).startsWith("ALTER TABLE")) {
+        fallbackAlterCalls += 1;
+        return {
+          bind() { return this; },
+          async run() {
+            const err = new Error("D1_ERROR");
+            err.cause = new Error("SQLITE_ERROR: duplicate column name: x");
+            throw err;
+          },
+        };
+      }
+      return baseDb.prepare(sql);
+    },
+  };
+  const fbResp = await fallbackSync.onRequestGet({
+    env: { DB: throwingPragmaDb },
+    request: new Request("https://example.test/api/sync?date=2026-12-24"),
+  });
+  assert.equal(fbResp.status, 200);
+  assert.equal(fallbackAlterCalls, 4);
+
+  // 3) pruneOldEphemeralProgress removes >45d ephemeral rows and keeps tasks/metrics/news_state/recent rows
+  const pruneMap = new Map([
+    ["owner:2026-10-01:quiz", "{}"],
+    ["owner:2026-10-01:drafts", "{}"],
+    ["owner:2026-10-01:cw", "{}"],
+    ["owner:2026-10-01:tasks", "{}"],
+    ["owner:2026-10-01:en_metrics", "{}"],
+    ["owner:2026-10-01:jp_metrics", "{}"],
+    ["owner:0000-00-00:news_state", "{}"],
+    ["owner:2026-12-20:quiz", "{}"],
+  ]);
+  const pruneDb = {
+    prepare(sql) {
+      return {
+        sql,
+        bindings: [],
+        bind(...args) {
+          this.bindings = args;
+          return this;
+        },
+        async run() {
+          const [userId, cutoffDate, newsDate, ...kinds] = this.bindings;
+          const kindSet = new Set(kinds);
+          let changes = 0;
+          for (const key of Array.from(pruneMap.keys())) {
+            const [u, dt, kind] = key.split(":");
+            if (u === userId && dt < cutoffDate && dt !== newsDate && kindSet.has(kind)) {
+              pruneMap.delete(key);
+              changes += 1;
+            }
+          }
+          return { meta: { changes } };
+        },
+      };
+    },
+  };
+  const deleted = await pruneOldEphemeralProgress(pruneDb, "2026-12-24", 45);
+  assert.equal(deleted, 3);
+  assert.equal(pruneMap.has("owner:2026-10-01:quiz"), false);
+  assert.equal(pruneMap.has("owner:2026-10-01:drafts"), false);
+  assert.equal(pruneMap.has("owner:2026-10-01:cw"), false);
+  assert.equal(pruneMap.has("owner:2026-10-01:tasks"), true);
+  assert.equal(pruneMap.has("owner:2026-10-01:en_metrics"), true);
+  assert.equal(pruneMap.has("owner:2026-10-01:jp_metrics"), true);
+  assert.equal(pruneMap.has("owner:0000-00-00:news_state"), true);
+  assert.equal(pruneMap.has("owner:2026-12-20:quiz"), true);
+});
