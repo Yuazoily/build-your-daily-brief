@@ -43,11 +43,11 @@
 | **Dual-Language Exam Prep** (default) | All 5 tabs (`Today`, `Review`, primary EN, secondary JP, `News`); tune `japanese_level` / `japanese_week` and exam prompts | Adjust persona labels & RSS topics only |
 | **Single-Language Exam Prep** (e.g. IELTS / Kaoyan / CET-6) | Primary track + `Review` + `Today` + `News`; align `grade.js` rubric & `fallback_banks.py` | Hide secondary language tab/nav & drop its keys from `DAILY_TASKS` denominator and `service.py` AI/audio steps so check-in still reaches 100% |
 | **Commuter Tech Briefing** (10–15 min) | Short listening + short reading + `News` takeaways + `key_terms`; keep `edge-tts` audio light | Disable essay/speaking/builder cards & drop removed items from `DAILY_TASKS` / `app.js` check-in calculations |
-| **Japanese Self-Learner** (JLPT N5–N3) | Keep the Japanese track (adjust `japanese_level` / `japanese_week`), furigana anti-spoiler rules, and CJK line-breaking | Optionally disable English or narrow to quick daily drills and drop removed keys from `DAILY_TASKS` |
+| **Japanese Self-Learner** (JLPT N5–N4, plus light N3 preview) | Keep the Japanese track (adjust `japanese_level` / `japanese_week`), furigana anti-spoiler rules, and CJK line-breaking | Optionally disable English or narrow to quick daily drills and drop removed keys from `DAILY_TASKS` |
 | **News-Only Digest** (zero quizzes) | Keep `collector.py`, `translation.py`, `market.py` (optional), `News` tab, bookmarks/read filter, and `local_site.py` | Remove study/review tabs, skip `ai_study.py` & `audio_gen.py` calls in `service.py`, set `Today` as `News` takeaways landing view |
 
 ### A. Change Target Exam, Level, or Language Scope
-- **Tested scope warning**: All built-in prompts, anti-hallucination validators, fallback banks, and audio flows are battle-tested only for **English + Japanese (JLPT N5–N3)**. If a user explicitly asks for another language (e.g., an untested third language), **warn them upfront** that it has not been pedagogically validated and will be an experimental adaptation.
+- **Tested scope warning**: All built-in prompts, anti-hallucination validators, fallback banks, and audio flows are battle-tested only for **English + Japanese (JLPT N5–N4, plus light N3 preview)**. If a user explicitly asks for another language (e.g., an untested third language), **warn them upfront** that it has not been pedagogically validated and will be an experimental adaptation.
 - Update learner persona, rubric targets, and prompt templates **in place** in:
   - `digest_app/ai_study.py` (listening, reading, builder, writing, secondary language prompts & rotation targets)
   - `digest_app/fallback_banks.py` (keep fallback banks aligned with the new exam/language; verify unique cloze answers & short chunk lengths)

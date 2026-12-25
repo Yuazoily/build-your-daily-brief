@@ -507,7 +507,7 @@ test("gradeJpBuilderOrder handles exact, swappable_groups permutations, invalid 
 
 test("Today 8-task sync backward compatibility (7-key legacy client <-> 8-key server) and en_builder kind", async () => {
   const legacySevenTasks = {
-    shanbei: true,
+    en_vocab: true,
     en_input: true,
     en_output: false,
     jp_vocab: true,
@@ -516,7 +516,7 @@ test("Today 8-task sync backward compatibility (7-key legacy client <-> 8-key se
     jp_output: false,
   };
   const eightTaskServer = {
-    shanbei: true,
+    en_vocab: true,
     en_input: false,
     en_builder: true,
     en_output: false,
@@ -528,7 +528,7 @@ test("Today 8-task sync backward compatibility (7-key legacy client <-> 8-key se
 
   // Merging legacy 7-key payload into 8-key server keeps en_builder:true and completed keys
   const merged = mergeDailyProgress("tasks", eightTaskServer, legacySevenTasks);
-  assert.equal(merged.shanbei, true);
+  assert.equal(merged.en_vocab, true);
   assert.equal(merged.en_input, true);
   assert.equal(merged.en_builder, true);
   assert.equal(merged.jp_vocab, true);
@@ -574,7 +574,7 @@ test("Today 8-task sync backward compatibility (7-key legacy client <-> 8-key se
 
 test("en_speaking check-in task merges cleanly and remains backward compatible with legacy 8-task payloads", () => {
   const legacyEightTasks = {
-    shanbei: true,
+    en_vocab: true,
     en_input: true,
     en_builder: true,
     en_output: false,
@@ -1211,4 +1211,38 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
   assert.equal(pruneMap.has("owner:2026-10-01:jp_metrics"), true);
   assert.equal(pruneMap.has("owner:0000-00-00:news_state"), true);
   assert.equal(pruneMap.has("owner:2026-12-20:quiz"), true);
+});
+
+test("GET /api/sync pruning ignores forged future client date and uses server UTC clock", async () => {
+  const freshSync = await import("../functions/api/sync.js?test-server-clock=1");
+  const baseDb = createMockDb();
+  const recentDate = new Date(Date.now() - 5 * 86400 * 1000).toISOString().slice(0, 10);
+  const recordedCutoffs = [];
+  const spyDb = {
+    async batch(stmts) { return baseDb.batch(stmts); },
+    prepare(sql) {
+      const s = String(sql);
+      if (s.includes("DELETE FROM daily_progress")) {
+        return {
+          bind(...args) {
+            recordedCutoffs.push(args[1]);
+            return this;
+          },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+      }
+      return baseDb.prepare(sql);
+    },
+  };
+  const resp = await freshSync.onRequestGet({
+    env: { DB: spyDb },
+    request: new Request("https://example.test/api/sync?date=2099-01-01"),
+  });
+  assert.equal(resp.status, 200);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(recordedCutoffs.length, 1);
+  assert.ok(
+    recordedCutoffs[0] < recentDate,
+    `cutoff ${recordedCutoffs[0]} must be strictly older than recent date ${recentDate}`
+  );
 });

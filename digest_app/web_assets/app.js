@@ -704,7 +704,7 @@
         subtab: "jp_output",
         cta: "去造句 →"
       },
-      shanbei: {
+      en_vocab: {
         title: "英语核心词汇 15 新词",
         desc: "完成每日核心词库背诵打卡后勾选右侧任务。",
         tab: "",
@@ -719,7 +719,7 @@
         cta: ""
       }
     };
-    const NEXT_PRIORITY = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "shanbei", "jp_vocab"];
+    const NEXT_PRIORITY = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "en_vocab", "jp_vocab"];
     let jpDrillStatsCache = null;
     function getJpDrillStats() {
       if (!jpDrillStatsCache) {

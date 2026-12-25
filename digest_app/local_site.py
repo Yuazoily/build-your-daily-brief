@@ -77,7 +77,7 @@ def sanitize_url(raw_url: Any, *, allow_blob: bool = False) -> str:
 
 
 DAILY_TASKS = (
-    ("shanbei", "英语核心词汇 15 新词（≤15分钟）"),
+    ("en_vocab", "英语核心词汇 15 新词（≤15分钟）"),
     ("en_input", "英语听读 + 即点做题"),
     ("en_builder", "英语连词成句热身（5题）"),
     ("en_output", "中译英积木实战"),
@@ -1026,7 +1026,7 @@ def _today_panel_html(
     yesterday_pack: dict[str, Any] | None = None,
 ) -> str:
     del yesterday_pack  # Review queue is strictly driven by real client-side study history.
-    en_keys = ("shanbei", "en_input", "en_builder", "en_output", "en_speaking")
+    en_keys = ("en_vocab", "en_input", "en_builder", "en_output", "en_speaking")
     jp_keys = ("jp_vocab", "jp_grammar", "jp_input", "jp_output")
 
     def _task_row(key: str, label: str) -> str:
@@ -3143,6 +3143,18 @@ def write_local_site(
                         "type": "image/png",
                         "purpose": "any",
                     },
+                    {
+                        "src": "/icon-192.png",
+                        "sizes": "192x192",
+                        "type": "image/png",
+                        "purpose": "any",
+                    },
+                    {
+                        "src": "/icon-512.png",
+                        "sizes": "512x512",
+                        "type": "image/png",
+                        "purpose": "any",
+                    },
                 ],
             },
             ensure_ascii=False,
@@ -3151,6 +3163,8 @@ def write_local_site(
     )
     _atomic_write(output_dir / "icon.svg", PWA_ICON_SVG)
     _atomic_write_bytes(output_dir / "apple-touch-icon.png", _make_pwa_icon_png(180))
+    _atomic_write_bytes(output_dir / "icon-192.png", _make_pwa_icon_png(192))
+    _atomic_write_bytes(output_dir / "icon-512.png", _make_pwa_icon_png(512))
     _atomic_write(
         output_dir / "_headers",
         "/*\n"

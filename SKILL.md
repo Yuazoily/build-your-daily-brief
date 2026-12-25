@@ -1,6 +1,6 @@
 ---
 name: daily-brief-customizer
-description: Customize the real Daily Brief open-source template repository in place (battle-tested for English, Japanese JLPT N5–N3, and EN/JP/ZH bilingual news) while preserving all quality, audio, sync, and security guardrails.
+description: Customize the real Daily Brief open-source template repository in place (battle-tested for English, Japanese JLPT N5–N4 with light N3 preview, and EN/JP/ZH bilingual news) while preserving all quality, audio, sync, and security guardrails.
 ---
 
 # Daily Brief Customizer

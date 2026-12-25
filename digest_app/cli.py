@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -80,10 +81,37 @@ def _print_status(config: AppConfig, storage: Storage) -> None:
             print(f"    Error: {row['error']}")
 
 
+def _load_dotenv(env_path: Path) -> None:
+    """Load simple KEY=VALUE pairs from .env without overriding existing environment variables."""
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     project_dir = Path(__file__).resolve().parent.parent
+    _load_dotenv(project_dir / ".env")
     configure_logging(project_dir / "logs", args.verbose)
 
     try:

@@ -373,9 +373,10 @@ export async function onRequestGet(context) {
 
   try {
     await ensureSchema(db);
-    if (date && lastPruneDate !== date) {
-      lastPruneDate = date;
-      const pruneTask = pruneOldEphemeralProgress(db, date, EPHEMERAL_RETENTION_DAYS).catch(() => {});
+    const serverToday = new Date().toISOString().slice(0, 10);
+    if (lastPruneDate !== serverToday) {
+      lastPruneDate = serverToday;
+      const pruneTask = pruneOldEphemeralProgress(db, serverToday, EPHEMERAL_RETENTION_DAYS).catch(() => {});
       if (typeof context?.waitUntil === "function") {
         context.waitUntil(pruneTask);
       }

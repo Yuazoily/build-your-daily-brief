@@ -4279,7 +4279,7 @@ assert.equal(new Set(cNai.map(mod.stripReadingHint)).size, 4);
 
         # 5) GitHub Actions workflow hardening
         wf = yaml.safe_load((PROJECT_DIR / ".github" / "workflows" / "daily-refresh.yml").read_text(encoding="utf-8"))
-        self.assertEqual(wf.get("permissions"), {"contents": "write"})
+        self.assertEqual(wf.get("permissions"), {"contents": "read"})
         job = wf["jobs"]["refresh-and-publish"]
         self.assertEqual(job.get("timeout-minutes"), 20)
         hb_steps = [s for s in job["steps"] if "heartbeat" in str(s.get("name", "")).lower()]
@@ -6746,6 +6746,53 @@ console.log("JP_DRILL_DEDUPE_OK");
         self.assertEqual(rc, 0)
         self.assertFalse(captured.get("cloudflare_pages_enabled"))
         self.assertFalse(captured.get("reuse_today"))
+
+    def test_dotenv_loader_pwa_icons_and_ci_least_privilege(self) -> None:
+        import os
+        import yaml
+        from digest_app import cli as cli_mod
+
+        # 1) _load_dotenv reads keys, strips quotes/export, ignores comments, preserves existing env
+        with tempfile.TemporaryDirectory() as td:
+            env_file = Path(td) / ".env"
+            env_file.write_text(
+                "# comment\n"
+                "TEMP_DB_NEW_KEY='hello-world'\n"
+                'export TEMP_DB_QUOTED="value=with=eq"\n'
+                "TEMP_DB_EXISTING=from-file\n",
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"TEMP_DB_EXISTING": "from-os"}, clear=False):
+                os.environ.pop("TEMP_DB_NEW_KEY", None)
+                os.environ.pop("TEMP_DB_QUOTED", None)
+                cli_mod._load_dotenv(env_file)
+                self.assertEqual(os.environ.get("TEMP_DB_NEW_KEY"), "hello-world")
+                self.assertEqual(os.environ.get("TEMP_DB_QUOTED"), "value=with=eq")
+                self.assertEqual(os.environ.get("TEMP_DB_EXISTING"), "from-os")
+                os.environ.pop("TEMP_DB_NEW_KEY", None)
+                os.environ.pop("TEMP_DB_QUOTED", None)
+
+        # 2) Standard 192 & 512 Android PWA icons emitted and listed in manifest.json
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            write_local_site(
+                proj, "site", "2026-12-25", [], None, None,
+                study_pack=fallback_study_pack("2026-12-25"),
+            )
+            manifest = json.loads((proj / "site" / "manifest.json").read_text(encoding="utf-8"))
+            icon_sizes = {icon.get("sizes") for icon in manifest.get("icons", [])}
+            self.assertIn("192x192", icon_sizes)
+            self.assertIn("512x512", icon_sizes)
+            self.assertTrue((proj / "site" / "icon-192.png").is_file())
+            self.assertTrue((proj / "site" / "icon-512.png").is_file())
+
+        # 3) Workflow uses read-only contents permission and auto-falls back to --local-only
+        wf_path = PROJECT_DIR / ".github" / "workflows" / "daily-refresh.yml"
+        wf_text = wf_path.read_text(encoding="utf-8")
+        wf_data = yaml.safe_load(wf_text)
+        self.assertEqual(wf_data.get("permissions", {}).get("contents"), "read")
+        self.assertIn("--local-only", wf_text)
+        self.assertIn("requirements.txt", wf_text)
 
 
 if __name__ == "__main__":

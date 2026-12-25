@@ -168,7 +168,23 @@
       "name": "The Verge",
       "url": "https://www.theverge.com/rss/index.xml",
       "category": "AI与工程",
-      "limit": 15
+      "limit": 15,
+      "exclude_keywords": [
+        "deal",
+        "deals",
+        "off",
+        "discount",
+        "sale",
+        "save $",
+        "promo",
+        "prime day",
+        "black friday",
+        "cyber monday",
+        "coupon",
+        "gift guide",
+        "best buy",
+        "amazon"
+      ]
     },
     {
       "name": "BBC World",

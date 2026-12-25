@@ -12,7 +12,7 @@
 
 > **Privacy Guarantee**: This template contains zero author domains, account IDs, API keys, database IDs, local caches, or personal study history. All secret placeholders are intentionally empty.
 >
-> **Tested Scope**: All built-in prompts, anti-hallucination guardrails, static fallback banks, and TTS audio flows are battle-tested specifically for **English (TOEFL / IELTS / Kaoyan / CET-6) + Japanese (JLPT N5–N3) + EN/JP/ZH bilingual news**. Other languages have not been pedagogically validated — adapting to another language is experimental.
+> **Tested Scope**: All built-in prompts, anti-hallucination guardrails, static fallback banks, and TTS audio flows are battle-tested specifically for **English (TOEFL / IELTS / Kaoyan / CET-6) + Japanese (JLPT N5–N4, plus light N3 preview) + EN/JP/ZH bilingual news**. Other languages have not been pedagogically validated — adapting to another language is experimental.
 
 ---
 
@@ -36,9 +36,9 @@
 
 ```mermaid
 flowchart LR
-  A["GitHub Actions\nDaily 07:00 CST cron"] --> B["AI study pack + free TTS\n+ 17 free bilingual RSS feeds"]
-  B --> C["Cloudflare Pages\nFree global static CDN"]
-  C --> D["Desktop & Mobile PWA\n+ optional D1 cloud sync"]
+  A["GitHub Actions<br/>Daily 07:00 CST cron"] --> B["AI study pack + free TTS<br/>+ 17 free bilingual RSS feeds"]
+  B --> C["Cloudflare Pages<br/>Free global static CDN"]
+  C --> D["Desktop & Mobile PWA<br/>+ optional D1 cloud sync"]
 ```
 
 ---
@@ -62,9 +62,9 @@ Pick the profile that fits you best — this template adapts cleanly to any of t
 
 | Persona | Best Setup | Daily Time |
 | :--- | :--- | :--- |
-| **EN / JP Exam Prep** (TOEFL / IELTS / Kaoyan / CET-6 / JLPT N5–N3) | Full listening–reading–builder–writing loop, free neural audio, spaced-repetition review, strict anti-inflation grading, zero ads | 20–45 min |
+| **EN / JP Exam Prep** (TOEFL / IELTS / Kaoyan / CET-6 / JLPT N5–N4, plus light N3 preview) | Full listening–reading–builder–writing loop, free neural audio, spaced-repetition review, strict anti-inflation grading, zero ads | 20–45 min |
 | **Working Pros / Developers / PMs** | AI engineering & macro bilingual briefing, key terms, and light daily English listening/reading to stay sharp without noisy feeds | 10–15 min |
-| **Japanese Self-Learners** (JLPT N5–N3) | One blind listening drill, one short reading, particle/word-order practice, and two output sentences on your home screen | 15–25 min |
+| **Japanese Self-Learners** (JLPT N5–N4, plus light N3 preview) | One blind listening drill, one short reading, particle/word-order practice, and two output sentences on your home screen | 15–25 min |
 | **News-Only Readers (Zero Quizzes)** | Turn off study tabs and keep 3–4 curated topics delivered at 07:00 with dedupe, translation, 3-minute takeaways, and "why it matters" | 3–5 min |
 | **Builders Launching a First Real AI App** | Zero server cost, zero bundler, complete free-tier cloud pipeline you can re-theme and ship as your own live site | Flexible |
 
@@ -141,11 +141,11 @@ Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain la
 </details>
 
 ### Step 3: Deploy Free in 5 Minutes (or Preview Locally)
-- **Automated daily refresh at 07:00 CST**: Follow [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) (Chinese step-by-step clicks for GitHub Actions + Cloudflare Pages + optional D1).
+- **Automated daily refresh**: Follow [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) (step-by-step clicks for GitHub Actions + Cloudflare Pages + optional D1). Default schedule runs at `07:00 CST` (`23:00 UTC`); change `TZ` and `cron` in `.github/workflows/daily-refresh.yml` for your own timezone.
 - **Quick local preview**:
   ```bash
-  cp .env.example .env   # Add DEEPSEEK_API_KEY or GEMINI_API_KEY (falls back cleanly offline if omitted)
-  python -m pip install edge-tts
+  cp .env.example .env   # PowerShell: Copy-Item .env.example .env (falls back offline if keys left empty)
+  python -m pip install -r requirements.txt
   python daily_brief.py refresh --local-only --verbose
   python -m http.server 8090 -d site
   ```
@@ -163,7 +163,6 @@ Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain la
 ## Questions & Support
 
 - **Questions, bugs, or setup help**: Open an **[Issue](https://github.com/Yuazoily/build-your-daily-brief/issues)** or start a **[Discussion](https://github.com/Yuazoily/build-your-daily-brief/discussions)** right in this repository so others hitting the same step can benefit from the answer too.
-- **Want custom setup help?**: If you prefer not to configure it yourself, feel free to leave a note via [Issues](https://github.com/Yuazoily/build-your-daily-brief/issues) or the support page below.
 - **Enjoying this template?**
   - Giving the repo a **Star** helps more learners find it!
   - Optional tip jar: **[Afdian](https://afdian.com/a/dailybrief)** (WeChat Pay / Alipay, completely voluntary).
