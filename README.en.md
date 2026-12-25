@@ -9,6 +9,9 @@
 [![Hosting: Free Tier](https://img.shields.io/badge/Cost-Free--Tier%20Friendly-15803d.svg)](./DEPLOY_GUIDE.md)
 [![GitHub Stars](https://img.shields.io/github/stars/Yuazoily/build-your-daily-brief?style=flat&color=1d4ed8)](https://github.com/Yuazoily/build-your-daily-brief/stargazers)
 [![Last Commit](https://img.shields.io/github/last-commit/Yuazoily/build-your-daily-brief?color=15803d)](https://github.com/Yuazoily/build-your-daily-brief/commits/main)
+[![CI](https://github.com/Yuazoily/build-your-daily-brief/actions/workflows/ci.yml/badge.svg)](https://github.com/Yuazoily/build-your-daily-brief/actions/workflows/ci.yml)
+
+**🚀 [Try the Live Interactive Demo](https://yuazoily.github.io/build-your-daily-brief/) · 🎛️ [Visual Configurator (No JSON Editing)](https://yuazoily.github.io/build-your-daily-brief/wizard/)**
 
 > **Privacy Guarantee**: This template contains zero author domains, account IDs, API keys, database IDs, local caches, or personal study history. All secret placeholders are intentionally empty.
 >
@@ -76,6 +79,9 @@ Pick the profile that fits you best — this template adapts cleanly to any of t
 Click **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)** (choose **`Private`** so your study data and workflow stay yours).
 
 ### Step 2: Fill This 6-Line Card and Paste It to Any AI
+
+> **Tip**: Or use the **[Visual Configurator](https://yuazoily.github.io/build-your-daily-brief/wizard/)** to pick tracks, feeds, theme colors, and timezone with a live mini preview — then copy your AI prompt or download `config.json`.
+
 Skip this step if you already like the default **Academic English + JLPT N5 + 4-Category News** setup.
 
 Otherwise, paste the card below to Cursor, Claude Code, Codex, DeepSeek Harness, Antigravity, or any coding AI:
@@ -156,6 +162,8 @@ Run all verification checks listed in CUSTOMIZE_WITH_AI.md and reply in plain la
 ## Documentation Map
 
 - [CUSTOMIZE_WITH_AI.md](./CUSTOMIZE_WITH_AI.md) — Surgical architecture map, customization playbooks, guardrails, and test gates for AI coding assistants.
+- [docs/wizard/](./docs/wizard/) — Zero-build Visual Configurator with live palette preview, `config.json` export, and ZH/EN AI prompt builder.
+- [scripts/build_demo.py](./scripts/build_demo.py) — Builds the pure-static interactive GitHub Pages demo bundle.
 - [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) — Beginner-friendly free deployment walkthrough (GitHub Actions, Cloudflare Pages, optional D1).
 - [SKILL.md](./SKILL.md) — Thin Agent Skill wrapper pointing straight to `CUSTOMIZE_WITH_AI.md`.
 - [.env.example](./.env.example) — Empty local environment variable template.

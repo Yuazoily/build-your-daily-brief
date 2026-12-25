@@ -9,6 +9,9 @@
 [![Hosting: Free Tier](https://img.shields.io/badge/Cost-Free--Tier%20Friendly-15803d.svg)](./DEPLOY_GUIDE.md)
 [![GitHub Stars](https://img.shields.io/github/stars/Yuazoily/build-your-daily-brief?style=flat&color=1d4ed8)](https://github.com/Yuazoily/build-your-daily-brief/stargazers)
 [![Last Commit](https://img.shields.io/github/last-commit/Yuazoily/build-your-daily-brief?color=15803d)](https://github.com/Yuazoily/build-your-daily-brief/commits/main)
+[![CI](https://github.com/Yuazoily/build-your-daily-brief/actions/workflows/ci.yml/badge.svg)](https://github.com/Yuazoily/build-your-daily-brief/actions/workflows/ci.yml)
+
+**🚀 [在线交互演示（Live Demo）](https://yuazoily.github.io/build-your-daily-brief/) · 🎛️ [可视化定制向导（无需手改 JSON）](https://yuazoily.github.io/build-your-daily-brief/wizard/)**
 
 > **隐私声明**：本模板仓库不包含任何作者个人域名、账号信息、API Key、云数据库 ID、本地缓存或私人学习记录，所有密钥均为安全空占位符，请放心复制使用。
 >
@@ -79,6 +82,8 @@ flowchart LR
 建议选 **`Private`（私有）**，方便你安心存放个人学习记录、新闻偏好与定时任务配置。
 
 ### 第 2 步：填 6 行大白话卡片，丢给任意 AI 帮你改
+
+> **推荐**：直接打开 **[可视化定制向导](https://yuazoily.github.io/build-your-daily-brief/wizard/)**（勾选模块、订阅源、配色与时区，实时预览并一键复制 AI 定制指令或下载 `config.json`）。
 
 如果你正好想练「进阶英语 + 日语 N5 + 4 类综合新闻」，**这一步可以直接跳过**！
 
@@ -164,6 +169,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) | 你 | 零基础 5 分钟免费部署（GitHub Actions + Cloudflare Pages + 可选 D1 云同步） |
 | [CUSTOMIZE_WITH_AI.md](./CUSTOMIZE_WITH_AI.md) | 你的 AI 助手 | 精确的代码地图、定制改造步骤、踩坑护栏与必跑验收清单 |
+| [docs/wizard/](./docs/wizard/) | 你 | 零构建可视化定制向导（实时配色预览 + 导出 `config.json` / AI 指令） |
+| [scripts/build_demo.py](./scripts/build_demo.py) | 维护者 | 构建纯静态 GitHub Pages 交互演示版（含演示向导） |
 | [SKILL.md](./SKILL.md) | 支持 Skill 的编程助手 | 极薄 Agent Skill 入口，一键引导 AI 按规范改造 |
 | [README.en.md](./README.en.md) | 英文读者 | 英文版说明与 6 行定制卡片 |
 | [.env.example](./.env.example) | 本地开发 | 空环境变量模板（切勿提交真实 `.env`） |

@@ -19,6 +19,9 @@ import {
   onRequestPost as gradePost,
   filterValidBugs,
   normalizeGradeResult,
+  normalizeJpShinjitai,
+  isUnrelatedClicheRetest,
+  isDuplicateRetest,
 } from "../functions/api/grade.js";
 import { onRequestPost as syncPost } from "../functions/api/sync.js";
 
@@ -1150,5 +1153,106 @@ test("pronunciation.js surfaces gemini_error in 422 when Tier 2 fails and no tra
   } finally {
     globalThis.fetch = origFetch;
     console.error = origErr;
+  }
+});
+
+test("grade.js enforces same-skeleton retest, rejects coffee/library clichés, and normalizes JP Shinjitai", async () => {
+  // 1. Shinjitai converter fixes SC-only compounds/chars while preserving legitimate JP kanji
+  assert.equal(normalizeJpShinjitai("美术馆的展览"), "美術館の展覧".replace("の", "的"));
+  assert.equal(normalizeJpShinjitai("每周决定在图书馆看书和换乘电车"), "毎週決定在図書館看書和乗換電車");
+  assert.equal(normalizeJpShinjitai("机の上に写真と映画の展示があります。"), "机の上に写真と映画の展示があります。");
+  assert.equal(normalizeJpShinjitai("美術館の周辺で展示を見ました。"), "美術館の周辺で展示を見ました。");
+
+  // Chinese fields in normalizeGradeResult must NOT be converted to Japanese Shinjitai
+  const jpNorm = normalizeGradeResult({
+    praise_cn: "你写对了美术馆和每周。",
+    is_zero_bug: false,
+    bugs: [{ tag: "助词", original: "电车に", fix: "电车で", reason_cn: "换乘地点用で（注意电车写法）" }],
+    corrected_jp: "私は每周美术馆で展览を見ます。",
+    corrected_kana: "わたしは まいしゅう びじゅつかんで てんらんを みます。",
+    casual_jp: "每周美术馆で展览を見る。",
+    phonetics_alerts: [{ word: "图书馆", kind: "长音", tip_cn: "图书馆注意长音" }],
+    retest_skeleton_cn: "频率时间 + 和[人]一起 + 决定 + [时间+宾语]",
+    retest_cn: "我每周六和姐姐一起决定下月的旅行。",
+  }, "jp", "私は电车に乗ります。");
+  assert.equal(jpNorm.corrected_jp, "私は毎週美術館で展覧を見ます。");
+  assert.equal(jpNorm.casual_jp, "毎週美術館で展覧を見る。");
+  assert.equal(jpNorm.bugs[0].original, "电车に");
+  assert.equal(jpNorm.bugs[0].fix, "電車で");
+  assert.equal(jpNorm.bugs[0].reason_cn, "换乘地点用で（注意电车写法）");
+  assert.equal(jpNorm.praise_cn, "你写对了美术馆和每周。");
+  assert.equal(jpNorm.phonetics_alerts[0].word, "図書館");
+  assert.equal(jpNorm.retest_skeleton_cn, "频率时间 + 和[人]一起 + 决定 + [时间+宾语]");
+
+  // 2. Cliché detector flags lazy boilerplate sentences on unrelated complex prompts
+  assert.equal(isUnrelatedClicheRetest("我每周日和店长一起决定下周的排班。", "我每天早上喝咖啡。"), true);
+  assert.equal(isUnrelatedClicheRetest("我每天早上八点在中央站换电车。", "我每天在图书馆学日语。"), true);
+  assert.equal(isUnrelatedClicheRetest("我每周日和店长一起决定下周的排班。", "我每周五和同学一起商量下周的报告。"), false);
+  assert.equal(isUnrelatedClicheRetest("我早上喝咖啡。", "我晚上喝咖啡。"), false);
+  assert.equal(isDuplicateRetest("我每周日和店长一起决定下周的排班。", "我每周日和店长一起决定下周的排班"), true);
+
+  // 3. onRequestPost prompt has zero coffee/library cliché suggestions & retries cliché retest output
+  const capturedPrompts = [];
+  const origFetch = globalThis.fetch;
+  let callCount = 0;
+  globalThis.fetch = async (_url, init) => {
+    const reqJson = JSON.parse(init.body);
+    capturedPrompts.push(reqJson.messages.map((m) => m.content).join("\n"));
+    callCount += 1;
+    const payload = callCount === 1
+      ? {
+          praise_cn: "词汇不错。",
+          is_zero_bug: false,
+          bugs: [{ tag: "① 助词", original: "店長に", fix: "店長と", reason_cn: "和某人一起用と" }],
+          corrected_jp: "毎週日曜日に店長と一緒に来週のシフトを決めます。",
+          corrected_kana: "まいしゅう にちようびに てんちょうと いっしょに らいしゅうの しふとを きめます。",
+          casual_jp: "毎週日曜日に店長とシフトを決める。",
+          phonetics_alerts: [],
+          retest_skeleton_cn: "频率时间 + 和[人]一起 + 决定 + 宾语",
+          retest_cn: "我每天早上喝咖啡。",
+        }
+      : {
+          praise_cn: "ok",
+          is_zero_bug: false,
+          bugs: [{ tag: "① 助词", original: "店長に", fix: "店長と", reason_cn: "和某人一起用と" }],
+          corrected_jp: "毎週日曜日に店長と一緒に来週のシフトを決めます。",
+          corrected_kana: "まいしゅう にちようびに てんちょうと いっしょに らいしゅうの しふとを きめます。",
+          casual_jp: "毎週日曜日に店長とシフトを決める。",
+          phonetics_alerts: [],
+          retest_skeleton_cn: "频率时间 + 和[人]一起 + 动词 + [时间+宾语]",
+          retest_cn: "我每周六和姐姐一起准备下周的便当。",
+        };
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: JSON.stringify(payload) } }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  try {
+    const resp = await gradePost({
+      env: { DEEPSEEK_API_KEY: "ds-test" },
+      request: new Request("https://example.test/api/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "jp",
+          prompt_cn: "我每周日和店长一起决定下周的排班。",
+          user_draft: "毎週日曜日に店長に一緒に来週のシフトを決めます。",
+          reference: "毎週日曜日に店長と一緒に来週のシフトを決めます。",
+          japanese_week: 1,
+        }),
+      }),
+    });
+    assert.equal(resp.status, 200);
+    const data = await resp.json();
+    assert.equal(callCount, 2);
+    assert.equal(data.result.retest_cn, "我每周六和姐姐一起准备下周的便当。");
+    assert.equal(data.result.retest_skeleton_cn, "频率时间 + 和[人]一起 + 动词 + [时间+宾语]");
+    assert.ok(capturedPrompts[0].includes("同骨架换词"));
+    assert.ok(capturedPrompts[0].includes("retest_skeleton_cn"));
+    assert.ok(capturedPrompts[0].includes("严禁混入中国简体汉字"));
+    assert.ok(!capturedPrompts[0].includes("如学校、书、咖啡、老师、图书馆"));
+    assert.ok(capturedPrompts[1].includes("与原句结构无关的敷衍模板句"));
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });

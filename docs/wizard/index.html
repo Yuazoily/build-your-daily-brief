@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Daily Brief 可视化定制向导 · Configurator</title>
+  <link rel="stylesheet" href="./wizard.css">
+</head>
+<body>
+  <header class="wiz-header">
+    <div class="wiz-header-inner">
+      <div class="wiz-brand">
+        <strong>Daily Brief</strong>
+        <span id="header-subtitle">可视化定制向导</span>
+      </div>
+      <div class="wiz-header-actions">
+        <a class="wiz-btn wiz-btn-ghost" href="../" id="back-to-demo">← 返回交互演示</a>
+        <div class="wiz-lang-switch" role="group" aria-label="Language">
+          <button type="button" class="wiz-lang-btn active" data-ui-lang="zh">中文</button>
+          <button type="button" class="wiz-lang-btn" data-ui-lang="en">EN</button>
+        </div>
+        <a class="wiz-btn wiz-btn-primary" href="https://github.com/Yuazoily/build-your-daily-brief/generate" target="_blank" rel="noopener noreferrer" id="use-template-btn">Use this template ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="wiz-main">
+    <section class="wiz-hero">
+      <h1 id="hero-title">30 秒配出你专属的每日学习 &amp; 双语早报</h1>
+      <p id="hero-desc">无需手改 JSON 或死记参数。勾选目标、订阅源、配色与时区，右侧实时预览效果，一键复制给任意 AI 或下载 config.json。</p>
+      <div class="wiz-preset-grid" id="preset-grid"></div>
+    </section>
+
+    <div class="wiz-layout">
+      <div class="wiz-controls">
+        <!-- 1. Tracks & Goals -->
+        <section class="wiz-card">
+          <h2 id="sec-tracks-title">1. 学习模块与每日节奏</h2>
+          <div class="wiz-toggle-row">
+            <label class="wiz-check"><input type="checkbox" id="opt-english"> <span id="lbl-english">英语模块（听读 / 连词 / 写作 / 口语）</span></label>
+            <label class="wiz-check"><input type="checkbox" id="opt-japanese"> <span id="lbl-japanese">日语模块（JLPT N5–N4 拼句 / 变形 / 听解）</span></label>
+            <label class="wiz-check"><input type="checkbox" id="opt-review"> <span id="lbl-review">艾宾浩斯间隔复习（Review）</span></label>
+          </div>
+          <div class="wiz-field-grid">
+            <label class="wiz-field" id="wrap-en-goal">
+              <span id="lbl-en-goal">英语备考目标</span>
+              <input type="text" id="opt-en-goal" placeholder="TOEFL iBT 100+ / IELTS 7.0">
+            </label>
+            <label class="wiz-field">
+              <span id="lbl-daily-min">每日投入时长（分钟）</span>
+              <input type="number" id="opt-daily-min" min="5" max="90" step="5">
+            </label>
+            <label class="wiz-field" id="wrap-jp-level">
+              <span id="lbl-jp-level">日语阶段</span>
+              <select id="opt-jp-level">
+                <option value="N5-starter">N5-starter（入门打底）</option>
+                <option value="N4-core">N4-core（核心进阶）</option>
+                <option value="N3-preview">N3-preview（轻度预热）</option>
+              </select>
+            </label>
+            <label class="wiz-field" id="wrap-jp-week">
+              <span id="lbl-jp-week">日语周进度（Week 1–4）</span>
+              <select id="opt-jp-week">
+                <option value="1">Week 1</option>
+                <option value="2">Week 2</option>
+                <option value="3">Week 3</option>
+                <option value="4">Week 4</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- 2. News Sources -->
+        <section class="wiz-card">
+          <div class="wiz-card-head">
+            <h2 id="sec-news-title">2. 双语新闻源（17 个免费精选 + 自定义 RSS）</h2>
+            <span class="wiz-count-badge" id="feed-count-badge">17 / 17</span>
+          </div>
+          <div class="wiz-feed-toolbar">
+            <label class="wiz-field wiz-field-inline">
+              <span id="lbl-per-cat">每类展示条数</span>
+              <select id="opt-per-cat">
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+              </select>
+            </label>
+            <button type="button" class="wiz-btn wiz-btn-ghost wiz-btn-sm" id="feeds-select-all">全选</button>
+            <button type="button" class="wiz-btn wiz-btn-ghost wiz-btn-sm" id="feeds-clear-all">清空</button>
+          </div>
+          <div id="feed-groups" class="wiz-feed-groups"></div>
+          <div class="wiz-custom-feed">
+            <h3 id="lbl-add-feed">添加自定义 RSS / Atom 源</h3>
+            <div class="wiz-custom-feed-row">
+              <input type="text" id="cf-name" placeholder="Source name">
+              <select id="cf-cat"></select>
+              <input type="url" id="cf-url" placeholder="https://example.com/feed.xml">
+              <button type="button" class="wiz-btn wiz-btn-outline wiz-btn-sm" id="cf-add-btn">添加</button>
+            </div>
+            <p class="wiz-error" id="cf-error" hidden></p>
+            <div id="cf-list" class="wiz-cf-list"></div>
+          </div>
+        </section>
+
+        <!-- 3. Visual Theme -->
+        <section class="wiz-card">
+          <h2 id="sec-theme-title">3. 界面配色与强调色</h2>
+          <div class="wiz-theme-grid" id="theme-grid"></div>
+          <div class="wiz-accent-row">
+            <label class="wiz-field wiz-field-inline">
+              <span id="lbl-custom-accent">自定义主色</span>
+              <input type="color" id="opt-custom-accent" value="#1d4ed8">
+            </label>
+            <button type="button" class="wiz-btn wiz-btn-ghost wiz-btn-sm" id="reset-accent-btn">恢复预设色</button>
+          </div>
+        </section>
+
+        <!-- 4. AI / Sync / Schedule -->
+        <section class="wiz-card">
+          <h2 id="sec-deploy-title">4. AI 服务、云同步与刷新时间</h2>
+          <div class="wiz-field-grid">
+            <label class="wiz-field">
+              <span id="lbl-ai-provider">主力 AI 服务</span>
+              <select id="opt-ai-provider">
+                <option value="deepseek">DeepSeek（性价比首选）</option>
+                <option value="gemini">Gemini（海外直连首选）</option>
+                <option value="both">DeepSeek + Gemini 双备</option>
+              </select>
+            </label>
+            <label class="wiz-field">
+              <span id="lbl-proj-name">Cloudflare Pages 项目名</span>
+              <input type="text" id="opt-proj-name" placeholder="my-daily-brief">
+            </label>
+            <label class="wiz-field">
+              <span id="lbl-timezone">所在时区</span>
+              <select id="opt-timezone"></select>
+            </label>
+            <label class="wiz-field">
+              <span id="lbl-hour">每日自动刷新时间</span>
+              <select id="opt-hour"></select>
+            </label>
+          </div>
+          <label class="wiz-check wiz-check-standalone">
+            <input type="checkbox" id="opt-d1-sync">
+            <span id="lbl-d1-sync">启用 Cloudflare D1 免费多端云同步（手机/电脑共享进度与复习队列）</span>
+          </label>
+          <p class="wiz-hint" id="cron-hint"></p>
+        </section>
+      </div>
+
+      <!-- Right Sticky Column: Preview + Outputs -->
+      <aside class="wiz-sidebar">
+        <section class="wiz-card wiz-preview-card">
+          <div class="wiz-card-head">
+            <h2 id="preview-title">实时效果预览</h2>
+            <span class="wiz-count-badge" id="preview-cron-badge">0 23 * * *</span>
+          </div>
+          <div class="mini-app" id="mini-app">
+            <div class="mini-topbar">
+              <strong>Daily Brief</strong>
+              <div class="mini-tabs" id="mini-tabs"></div>
+            </div>
+            <div class="mini-body">
+              <div class="mini-hero-row">
+                <span class="mini-pill" id="mini-pill">25 min/day</span>
+                <span class="mini-sync" id="mini-sync">D1 Sync</span>
+              </div>
+              <ul class="mini-checklist" id="mini-checklist"></ul>
+              <div class="mini-news-bar" id="mini-news-bar"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="wiz-card wiz-output-card">
+          <div class="wiz-out-tabs" role="tablist">
+            <button type="button" class="wiz-out-tab active" data-out-tab="prompt" id="tab-out-prompt">AI 定制指令</button>
+            <button type="button" class="wiz-out-tab" data-out-tab="config" id="tab-out-config">config.json &amp; CSS</button>
+            <button type="button" class="wiz-out-tab" data-out-tab="checklist" id="tab-out-checklist">上线清单</button>
+          </div>
+
+          <div class="wiz-out-pane" data-out-pane="prompt">
+            <pre class="wiz-code" id="out-prompt"></pre>
+            <div class="wiz-out-actions">
+              <button type="button" class="wiz-btn wiz-btn-primary" id="copy-prompt-btn">复制 AI 定制指令</button>
+              <span class="wiz-toast" id="copy-prompt-toast"></span>
+            </div>
+          </div>
+
+          <div class="wiz-out-pane" data-out-pane="config" hidden>
+            <div class="wiz-sub-label">config.json</div>
+            <pre class="wiz-code wiz-code-short" id="out-config"></pre>
+            <div class="wiz-out-actions">
+              <button type="button" class="wiz-btn wiz-btn-primary" id="download-config-btn">下载 config.json</button>
+              <button type="button" class="wiz-btn wiz-btn-outline" id="copy-config-btn">复制 JSON</button>
+              <span class="wiz-toast" id="copy-config-toast"></span>
+            </div>
+            <div class="wiz-sub-label" style="margin-top:12px;">digest_app/web_assets/style.css</div>
+            <pre class="wiz-code wiz-code-mini" id="out-css"></pre>
+            <div class="wiz-out-actions">
+              <button type="button" class="wiz-btn wiz-btn-outline wiz-btn-sm" id="copy-css-btn">复制主题 CSS</button>
+              <span class="wiz-toast" id="copy-css-toast"></span>
+            </div>
+          </div>
+
+          <div class="wiz-out-pane" data-out-pane="checklist" hidden>
+            <ol class="wiz-checklist-ol" id="out-checklist"></ol>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <script src="./wizard_core.js" defer></script>
+  <script src="./wizard.js" defer></script>
+</body>
+</html>

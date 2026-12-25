@@ -1,6 +1,7 @@
 data/
 data/*.lock
 logs/
+dist_pages/
 site/
 secrets.env
 __pycache__/

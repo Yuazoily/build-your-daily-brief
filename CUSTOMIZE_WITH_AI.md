@@ -30,6 +30,11 @@
 | `functions/api/grade.js` | `POST /api/grade` (anti-inflation rubric, bug hallucination filters, single-sentence vs essay split) |
 | `functions/api/pronunciation.js` | `POST /api/pronunciation` (weighted Needleman–Wunsch DP word alignment, Gemini / Workers AI Whisper fallback) |
 | `schema.sql` | Cloudflare D1 schema + composite indexes |
+| `scripts/build_demo.py` | Pure-static GitHub Pages interactive demo bundle builder (`asset_base="./"`, `demo_mode=True`) |
+| `scripts/check_template_hygiene.py` | Automated secret, `wrangler.toml`, `node:*` import, CSP, and placeholder config gate |
+| `docs/wizard/` | Zero-build Visual Configurator (`wizard_core.js`, `index.html`, `wizard.css`, `wizard.js`) |
+| `.github/workflows/ci.yml` | Push/PR CI running Python/Node tests, syntax checks, hygiene gate, and demo smoke build |
+| `.github/workflows/deploy-demo.yml` | GitHub Pages deployment workflow for the interactive demo and visual configurator |
 | `.github/workflows/daily-refresh.yml` | Daily cron (`23:00 UTC` = `07:00 CST`), push `--reuse-today` fast path, audio/DB caches |
 
 ---

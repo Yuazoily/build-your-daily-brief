@@ -84,7 +84,9 @@ export function mergeDailyProgress(kind, existingObj, incomingObj) {
         merged[k] = completed;
         const bestTs = Math.max(existingTs, incomingUpdatedTs);
         if (completed && bestTs > 0) updatedOut[k] = bestTs;
-        if (oldResetTs > 0) resetOut[k] = oldResetTs;
+        if (oldResetTs > 0 && !(completed && bestTs > oldResetTs)) {
+          resetOut[k] = oldResetTs;
+        }
       }
     }
 

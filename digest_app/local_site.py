@@ -481,8 +481,11 @@ def _quiz_html(
         else:
             display_q = raw_q_text
         tag_attr = f' data-q-tag="{escape(q_tag, quote=True)}"' if q_tag else ""
+        is_jp_quiz = quiz_id in ("jp_read", "jp_dlg")
         for opt_idx, opt in enumerate(q.get("options") or []):
             letter = chr(65 + opt_idx)
+            opt_str = str(opt)
+            opt_lang_attr = ' lang="ja"' if is_jp_quiz else ""
             opts_html.append(
                 f"""
                 <button class="quiz-option" type="button"
@@ -491,7 +494,7 @@ def _quiz_html(
                         data-opt-index="{opt_idx}"
                         data-correct-index="{answer_idx}">
                   <span class="opt-letter">{letter}</span>
-                  <span>{escape(str(opt))}</span>
+                  <span{opt_lang_attr}>{escape(opt_str)}</span>
                 </button>
                 """
             )
@@ -573,10 +576,11 @@ def _quiz_html(
             if para_badge_html
             else ""
         )
+        q_lang_attr = ' lang="ja"' if is_jp_quiz else ""
         cards.append(
             f"""
             <div class="quiz-card" data-quiz-card="{escape(quiz_id, quote=True)}-{q_idx}"{tag_attr}>
-              <div class="quiz-q">{q_idx + 1}. {escape(display_q)}</div>
+              <div class="quiz-q"{q_lang_attr}>{q_idx + 1}. {escape(display_q)}</div>
               {q_audio_html}
               {meta_bar_html}
               <div class="quiz-options">{''.join(opts_html)}</div>
@@ -2193,20 +2197,20 @@ def _jp_builder_html(items: list[dict[str, Any]], run_date: str) -> str:
                 </div>
               </div>
               <p class="muted-note jlpt-rule-tip">请将 A–D 四个短词块填入空格，选出 <strong>★</strong> 位置应填的选项（答后揭示中文句意）。</p>
-              <div class="jlpt-builder-frame">
+              <div class="jlpt-builder-frame" lang="ja">
                 {prefix_html}
                 <div class="builder-slots jlpt-slots" data-builder-slots="{idx}" aria-live="polite">{slot_html}</div>
                 {suffix_html}
               </div>
-              <div class="builder-pool jlpt-opt-pool" data-builder-pool="{idx}">{pool_btns}</div>
+              <div class="builder-pool jlpt-opt-pool" data-builder-pool="{idx}" lang="ja">{pool_btns}</div>
               <p class="muted-note jlpt-incomplete-tip" data-builder-tip="{idx}" hidden>请先填满 {len(chunks)} 个空格再核对</p>
               <div class="action-row">
                 <button class="copy-btn" type="button" data-builder-check="{idx}">检查语序</button>
               </div>
               <div class="quiz-feedback" data-builder-feedback="{idx}" hidden>
                 <strong class="quiz-verdict"></strong>
-                <p><strong>★ 正解：{escape(star_letter)}（{escape(chunks[star_idx] if chunks else "")}）</strong></p>
-                <p>完整句：<strong>{escape(target_jp)}</strong></p>
+                <p><strong>★ 正解：{escape(star_letter)}（<span lang="ja">{escape(chunks[star_idx] if chunks else "")}</span>）</strong></p>
+                <p>完整句：<strong lang="ja">{escape(target_jp)}</strong></p>
                 <p class="jlpt-reveal-cn">中文句意：{escape(cn_prompt)}</p>
                 <p class="muted-note">语序说明：{escape(str(item.get('valid_orders_note_cn', '')))}</p>
                 <p class="muted-note">语法点：{escape(explanation_cn)}</p>
@@ -2285,7 +2289,7 @@ def _jp_cloze_html(items: list[dict[str, Any]], run_date: str = "") -> str:
                 <span class="badge-tag">助词填空第 {idx + 1} 题</span>
                 <button class="tts-btn" type="button"{cloze_audio_attr} data-tts-text="{escape(filled_jp, quote=True)}" data-tts-rate="1.0">{_svg_icon("speaker", 14)}<span>听完整句</span></button>
               </div>
-              <div class="cloze-inline">{''.join(inline_html)}</div>
+              <div class="cloze-inline" lang="ja">{''.join(inline_html)}</div>
               <details class="reveal-box cloze-hint-peek">
                 <summary>卡壳时偷看中文提示</summary>
                 <p class="muted-note">{cn_prompt_esc}</p>
@@ -2356,8 +2360,8 @@ def _jp_vocab_html(vocab_items: list[dict[str, Any]]) -> str:
               <div class="sub-card-head">
                 <span class="badge-tag">{kind_label} · 第 {idx + 1} 题</span>
               </div>
-              <p class="quiz-q jp-vocab-stem">{stem_html}</p>
-              <div class="quiz-options">{opts_html}</div>
+              <p class="quiz-q jp-vocab-stem" lang="ja">{stem_html}</p>
+              <div class="quiz-options" lang="ja">{opts_html}</div>
               <div class="quiz-feedback" hidden>
                 <strong class="quiz-verdict"></strong>
                 <p class="muted-note">{exp}</p>
@@ -2415,7 +2419,7 @@ def _jp_reading_html(reading_item: dict[str, Any] | None) -> str:
         </div>
         <button class="tool-toggle" type="button" id="toggle-jp-read-ruby" aria-pressed="false">假名注音：关</button>
       </div>
-      <div id="jp-reading-box" class="jp-reading-box hide-ruby">
+      <div id="jp-reading-box" class="jp-reading-box hide-ruby" lang="ja">
         {info_html}
         <p class="jp-reading-body">{body_html}</p>
       </div>
@@ -2466,7 +2470,7 @@ def _jp_quick_response_html(qr_items: list[dict[str, Any]]) -> str:
                 """
             )
             mark = " ✓" if j == ans_idx else ""
-            reveal_opts.append(f"<li><strong>{j + 1}{mark}：</strong>{escape(opt_txt)}</li>")
+            reveal_opts.append(f'<li><strong>{j + 1}{mark}：</strong><span lang="ja">{escape(opt_txt)}</span></li>')
         pl_attr = escape(json.dumps(playlist, ensure_ascii=False), quote=True)
         cards.append(
             f"""
@@ -2478,10 +2482,10 @@ def _jp_quick_response_html(qr_items: list[dict[str, Any]]) -> str:
                   <button class="tts-btn" type="button" data-qr-prompt-audio="{idx}"{prompt_attr} data-tts-text="{escape(prompt_jp, quote=True)}" data-tts-rate="1.0">{_svg_icon("speaker", 14)}<span>听发起句</span></button>
                 </div>
               </div>
-              <div class="qr-options">{''.join(opt_rows)}</div>
+              <div class="qr-options" lang="ja">{''.join(opt_rows)}</div>
               <div class="quiz-feedback" hidden>
                 <strong class="quiz-verdict"></strong>
-                <p><strong>发起句：</strong>{escape(prompt_jp)}（{escape(prompt_cn)}）</p>
+                <p><strong>发起句：</strong><span lang="ja">{escape(prompt_jp)}</span>（{escape(prompt_cn)}）</p>
                 <ul class="detail-list">{''.join(reveal_opts)}</ul>
                 <p class="muted-note">{exp}</p>
               </div>
@@ -2525,7 +2529,7 @@ def _japanese_panel_html(
             <div class="jp-line{alt_cls}" data-dlg-line="{line_idx}">
               <div class="jp-line-main">
                 <span class="speaker-badge">{escape(speaker)}</span>
-                <div class="jp-text">{segs_html_str}</div>
+                <div class="jp-text" lang="ja">{segs_html_str}</div>
                 <button class="tts-mini" type="button" data-dlg-line="{line_idx}"{audio_attr} data-tts-text="{escape(jp_plain, quote=True)}" data-tts-rate="1.0" title="朗读此句" aria-label="朗读此句">{_svg_icon("speaker", 15)}</button>
               </div>
               <div class="jp-cn" hidden>{escape(str(line.get('cn', '')))}</div>
@@ -2537,10 +2541,10 @@ def _japanese_panel_html(
     particles_html = "".join(
         f"""
         <div class="particle-tile">
-          <div class="particle-glyph">{escape(str(p.get('particle', '')))}</div>
+          <div class="particle-glyph" lang="ja">{escape(str(p.get('particle', '')))}</div>
           <div>
             <strong>{escape(str(p.get('role_cn', '')))}</strong>
-            <small>{escape(str(p.get('example', '')))}</small>
+            <small lang="ja">{escape(str(p.get('example', '')))}</small>
           </div>
         </div>
         """
@@ -2607,15 +2611,15 @@ def _japanese_panel_html(
                   <button class="tts-btn" type="button"{sent_attr} data-tts-text="{escape(str(p.get('sample_sentence', '')), quote=True)}" data-tts-rate="0.9">{_svg_icon("speaker", 14)}<span>例句</span></button>
                 </div>
               </div>
-              <div class="phon-choices">{choice_btns}</div>
+              <div class="phon-choices" lang="ja">{choice_btns}</div>
               <div class="quiz-feedback" hidden>
                 <strong class="quiz-verdict"></strong>
                 <div class="phon-audio-btns phon-ab-contrast" style="margin:6px 0;">
-                  <button class="tts-btn" type="button"{word_attr} data-tts-text="{escape(target_pair['kana'], quote=True)}" data-tts-rate="0.9">{_svg_icon("speaker", 14)}<span>听目标词: {escape(target_pair['word'])}</span></button>
-                  <button class="tts-btn" type="button"{dist_attr} data-tts-text="{escape(distractor_pair['kana'], quote=True)}" data-tts-rate="0.9">{_svg_icon("speaker", 14)}<span>听干扰词: {escape(distractor_pair['word'])}</span></button>
+                  <button class="tts-btn" type="button"{word_attr} data-tts-text="{escape(target_pair['kana'], quote=True)}" data-tts-rate="0.9">{_svg_icon("speaker", 14)}<span>听目标词: <span lang="ja">{escape(target_pair['word'])}</span></span></button>
+                  <button class="tts-btn" type="button"{dist_attr} data-tts-text="{escape(distractor_pair['kana'], quote=True)}" data-tts-rate="0.9">{_svg_icon("speaker", 14)}<span>听干扰词: <span lang="ja">{escape(distractor_pair['word'])}</span></span></button>
                 </div>
-                <p>正解：<strong>{escape(target_pair['word'])}（{escape(target_pair['kana'])}）</strong> = {escape(target_pair['meaning'])} ｜ 对比：{escape(distractor_pair['word'])}（{escape(distractor_pair['kana'])}） = {escape(distractor_pair['meaning'])}</p>
-                <p>{sample_label}：{escape(str(p.get('sample_sentence', '')))}（{escape(str(p.get('sample_cn', '')))}）</p>
+                <p>正解：<strong lang="ja">{escape(target_pair['word'])}（{escape(target_pair['kana'])}）</strong> = {escape(target_pair['meaning'])} ｜ 对比：<span lang="ja">{escape(distractor_pair['word'])}（{escape(distractor_pair['kana'])}）</span> = {escape(distractor_pair['meaning'])}</p>
+                <p>{sample_label}：<span lang="ja">{escape(str(p.get('sample_sentence', '')))}</span>（{escape(str(p.get('sample_cn', '')))}）</p>
                 <p class="muted-note">辨音要点：{escape(str(p.get('tip_cn', '')))}</p>
               </div>
             </div>
@@ -2627,7 +2631,7 @@ def _japanese_panel_html(
     jp_cards = []
     for idx, jp_item in enumerate(jp_trans_list):
         hints_html = "".join(
-            f'<span class="chip">{escape(str(h))}</span>'
+            f'<span class="chip" lang="ja">{escape(str(h))}</span>'
             for h in (jp_item.get("hints") or [])
         )
         polite_jp = str(jp_item.get("polite_jp", ""))
@@ -2658,7 +2662,7 @@ def _japanese_panel_html(
               <div class="prompt-stage">
                 <p class="prompt-cn">{escape(str(jp_item.get('cn_prompt', '')))}</p>
               </div>
-              <textarea class="draft-box" data-draft-key="today_jp_{idx}" rows="2"
+              <textarea class="draft-box" lang="ja" data-draft-key="today_jp_{idx}" rows="2"
                         placeholder="收起提示后凭记忆手打日文（假名或汉字皆可）..."></textarea>
               <div class="action-row">
                 <button class="copy-btn jp-grade-btn" type="button"
@@ -2670,9 +2674,9 @@ def _japanese_panel_html(
               <div class="grade-result" data-jp-grade-result="{idx}" hidden></div>
               <details class="reveal-box">
                 <summary>展开参考表达 &amp; 助词拆解</summary>
-                <p class="ref-text"><strong>礼貌体：</strong>{escape(polite_jp)}</p>
-                <p class="muted-note">假名：{escape(str(jp_item.get('polite_kana', '')))}</p>
-                <p class="muted-note">简体口语：{escape(str(jp_item.get('casual_jp', '')))}</p>
+                <p class="ref-text" lang="ja"><strong>礼貌体：</strong>{escape(polite_jp)}</p>
+                <p class="muted-note" lang="ja">假名：{escape(str(jp_item.get('polite_kana', '')))}</p>
+                <p class="muted-note" lang="ja">简体口语：{escape(str(jp_item.get('casual_jp', '')))}</p>
                 <p class="muted-note"><strong>助词拆解：</strong>{escape(str(jp_item.get('particle_breakdown_cn', '')))}</p>
               </details>
             </div>
@@ -2915,7 +2919,16 @@ JP_BANKS_JS_FILE = f"jp_banks.{_asset_hash(JP_BANKS_JS)}.js"
 APP_JS_FILE = f"app.{_asset_hash(SCRIPT_JS)}.js"
 
 
-def _write_hashed_assets(output_dir: Path) -> dict[str, str]:
+def _normalize_asset_base(asset_base: str) -> str:
+    raw = str(asset_base or "/").strip().replace("\\", "/")
+    if not raw:
+        return "/"
+    if not raw.endswith("/"):
+        raw += "/"
+    return raw
+
+
+def _write_hashed_assets(output_dir: Path, *, asset_base: str = "/") -> dict[str, str]:
     assets_dir = output_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     current = {
@@ -2940,11 +2953,12 @@ def _write_hashed_assets(output_dir: Path) -> dict[str, str]:
                 existing.unlink()
             except OSError:
                 pass
+    base = _normalize_asset_base(asset_base)
     return {
-        "style": f"/assets/{STYLE_CSS_FILE}",
-        "sync_merge": f"/assets/{SYNC_MERGE_JS_FILE}",
-        "jp_banks": f"/assets/{JP_BANKS_JS_FILE}",
-        "app": f"/assets/{APP_JS_FILE}",
+        "style": f"{base}assets/{STYLE_CSS_FILE}",
+        "sync_merge": f"{base}assets/{SYNC_MERGE_JS_FILE}",
+        "jp_banks": f"{base}assets/{JP_BANKS_JS_FILE}",
+        "app": f"{base}assets/{APP_JS_FILE}",
     }
 
 
@@ -2972,15 +2986,38 @@ def _page(
     sync_merge_src: str | None = None,
     jp_banks_src: str | None = None,
     app_src: str | None = None,
+    asset_base: str = "/",
+    demo_mode: bool = False,
+    demo_wizard_url: str = "./wizard/",
 ) -> str:
     pack = study_pack or fallback_study_pack(run_date)
     build_ver = build_version if build_version is not None else _resolve_build_version(run_date)
     v_q = escape(build_ver, quote=True)
     generated_at = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
-    resolved_style = escape(style_href or f"/assets/{STYLE_CSS_FILE}", quote=True)
-    resolved_sync_merge = escape(sync_merge_src or f"/assets/{SYNC_MERGE_JS_FILE}", quote=True)
-    resolved_jp_banks = escape(jp_banks_src or f"/assets/{JP_BANKS_JS_FILE}", quote=True)
-    resolved_app = escape(app_src or f"/assets/{APP_JS_FILE}", quote=True)
+    base = _normalize_asset_base(asset_base)
+    resolved_style = escape(style_href or f"{base}assets/{STYLE_CSS_FILE}", quote=True)
+    resolved_sync_merge = escape(sync_merge_src or f"{base}assets/{SYNC_MERGE_JS_FILE}", quote=True)
+    resolved_jp_banks = escape(jp_banks_src or f"{base}assets/{JP_BANKS_JS_FILE}", quote=True)
+    resolved_app = escape(app_src or f"{base}assets/{APP_JS_FILE}", quote=True)
+    robots_content = "index,follow" if demo_mode else "noindex,nofollow"
+    manifest_href = escape(f"{base}manifest.json?v={v_q}", quote=True)
+    icon_svg_href = escape(f"{base}icon.svg?v={v_q}", quote=True)
+    apple_icon_href = escape(f"{base}apple-touch-icon.png?v={v_q}", quote=True)
+    demo_ribbon_html = ""
+    if demo_mode:
+        wiz_href = escape(sanitize_url(demo_wizard_url) or "./wizard/", quote=True)
+        demo_ribbon_html = (
+            '  <div class="demo-ribbon" id="demo-ribbon" role="region" aria-label="交互演示提示">\n'
+            '    <div class="demo-ribbon-inner">\n'
+            '      <span class="demo-ribbon-copy"><strong>交互演示版</strong> · 所有练习与 AI 批改均可直接试玩（纯前端本地保存）</span>\n'
+            '      <div class="demo-ribbon-actions">\n'
+            f'        <a class="demo-ribbon-link" href="{wiz_href}">可视化定制向导</a>\n'
+            '        <a class="demo-ribbon-cta" href="https://github.com/Yuazoily/build-your-daily-brief/generate" target="_blank" rel="noopener noreferrer">Use this template ↗</a>\n'
+            '        <button class="demo-ribbon-close" type="button" id="demo-ribbon-close" aria-label="关闭提示">×</button>\n'
+            '      </div>\n'
+            '    </div>\n'
+            '  </div>\n'
+        )
     runtime_config = json.dumps(
         {
             "run_date": run_date,
@@ -2996,6 +3033,7 @@ def _page(
             ),
             "jp_listening_mode": str(pack.get("jp_listening_mode") or "dialogue"),
             "jp_drill_audio_map": pack.get("jp_drill_audio_map") or {},
+            "demo_mode": bool(demo_mode),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")
@@ -3010,15 +3048,15 @@ def _page(
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Daily Brief">
   <meta name="build-version" content="{v_q}">
-  <meta name="robots" content="noindex,nofollow">
-  <link rel="manifest" href="/manifest.json?v={v_q}">
-  <link rel="icon" type="image/svg+xml" href="/icon.svg?v={v_q}">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v={v_q}">
+  <meta name="robots" content="{robots_content}">
+  <link rel="manifest" href="{manifest_href}">
+  <link rel="icon" type="image/svg+xml" href="{icon_svg_href}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{apple_icon_href}">
   <title>Daily Brief · {escape(run_date)}</title>
   <link rel="stylesheet" href="{resolved_style}">
 </head>
 <body>
-  <div class="site-header">
+{demo_ribbon_html}  <div class="site-header">
     <header class="topbar">
       <div class="topbar-brand">
         <h1>Daily Brief</h1>
@@ -3098,11 +3136,16 @@ def write_local_site(
     prev_reading_source: str = "",
     news_takeaways: list[str] | None = None,
     recent_shown_news_keys: dict[str, str] | None = None,
+    asset_base: str = "/",
+    demo_mode: bool = False,
+    demo_wizard_url: str = "./wizard/",
 ) -> Path:
+    base = _normalize_asset_base(asset_base)
+    is_relative_base = not base.startswith("/")
     pack = study_pack or fallback_study_pack(run_date)
     build_ver = _resolve_build_version(run_date)
     output_dir = project_dir / directory
-    asset_hrefs = _write_hashed_assets(output_dir)
+    asset_hrefs = _write_hashed_assets(output_dir, asset_base=base)
     page = _page(
         run_date,
         articles,
@@ -3116,6 +3159,9 @@ def write_local_site(
         sync_merge_src=asset_hrefs["sync_merge"],
         jp_banks_src=asset_hrefs["jp_banks"],
         app_src=asset_hrefs["app"],
+        asset_base=base,
+        demo_mode=demo_mode,
+        demo_wizard_url=demo_wizard_url,
     )
     index_path = output_dir / "index.html"
     _atomic_write(index_path, page)
@@ -3125,32 +3171,32 @@ def write_local_site(
             {
                 "name": "Daily Brief · 英日双语精进台",
                 "short_name": "Daily Brief",
-                "start_url": "/?source=pwa",
-                "scope": "/",
+                "start_url": f"{base}?source=pwa",
+                "scope": base,
                 "display": "standalone",
                 "background_color": "#f8f9fb",
                 "theme_color": "#1d4ed8",
                 "icons": [
                     {
-                        "src": "/icon.svg",
+                        "src": "icon.svg" if is_relative_base else f"{base}icon.svg",
                         "sizes": "any",
                         "type": "image/svg+xml",
                         "purpose": "any",
                     },
                     {
-                        "src": "/apple-touch-icon.png",
+                        "src": "apple-touch-icon.png" if is_relative_base else f"{base}apple-touch-icon.png",
                         "sizes": "180x180",
                         "type": "image/png",
                         "purpose": "any",
                     },
                     {
-                        "src": "/icon-192.png",
+                        "src": "icon-192.png" if is_relative_base else f"{base}icon-192.png",
                         "sizes": "192x192",
                         "type": "image/png",
                         "purpose": "any",
                     },
                     {
-                        "src": "/icon-512.png",
+                        "src": "icon-512.png" if is_relative_base else f"{base}icon-512.png",
                         "sizes": "512x512",
                         "type": "image/png",
                         "purpose": "any",
@@ -3183,7 +3229,7 @@ def write_local_site(
     )
     _atomic_write(
         output_dir / "robots.txt",
-        "User-agent: *\nDisallow: /\n",
+        "User-agent: *\nAllow: /\n" if demo_mode else "User-agent: *\nDisallow: /\n",
     )
     if text:
         _atomic_write(output_dir / "latest.txt", text)

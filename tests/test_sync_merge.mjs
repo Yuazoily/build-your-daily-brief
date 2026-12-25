@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 import {
   mergeDailyProgress,
@@ -1245,4 +1246,271 @@ test("GET /api/sync pruning ignores forged future client date and uses server UT
     recordedCutoffs[0] < recentDate,
     `cutoff ${recordedCutoffs[0]} must be strictly older than recent date ${recentDate}`
   );
+});
+
+test("mergeDailyProgress(tasks) clears stale _reset_at after a newer completion", () => {
+  let state = mergeDailyProgress("tasks", {}, {
+    en_input: true,
+    _updated_at: { en_input: 1000 },
+  });
+  assert.equal(state.en_input, true);
+
+  state = mergeDailyProgress("tasks", state, {
+    en_input: false,
+    _reset_at: { en_input: 2000 },
+  });
+  assert.equal(state.en_input, false);
+  assert.equal(state._reset_at?.en_input, 2000);
+
+  state = mergeDailyProgress("tasks", state, {
+    en_input: true,
+    _updated_at: { en_input: 3000 },
+  });
+  assert.equal(state.en_input, true);
+  assert.equal(state._updated_at?.en_input, 3000);
+  assert.equal(state._reset_at?.en_input, undefined);
+
+  // Older reset must NOT revert newer completion
+  const afterStaleReset = mergeDailyProgress("tasks", state, {
+    en_input: false,
+    _reset_at: { en_input: 2500 },
+  });
+  assert.equal(afterStaleReset.en_input, true);
+  assert.equal(afterStaleReset._reset_at?.en_input, undefined);
+
+  // Newer explicit reset DOES uncheck again
+  const afterNewReset = mergeDailyProgress("tasks", afterStaleReset, {
+    en_input: false,
+    _reset_at: { en_input: 4000 },
+  });
+  assert.equal(afterNewReset.en_input, false);
+  assert.equal(afterNewReset._reset_at?.en_input, 4000);
+});
+
+test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefixes and handles check -> uncheck -> auto-complete + out-of-order sync", async () => {
+  const appSrc = readFileSync(new URL("../digest_app/web_assets/app.js", import.meta.url), "utf8");
+  const nextPriority = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "en_vocab", "jp_vocab"];
+
+  function makeEl(tag, attrs = {}) {
+    const listeners = {};
+    const classSet = new Set((attrs.className || "").split(/\s+/).filter(Boolean));
+    return {
+      tagName: tag.toUpperCase(),
+      id: attrs.id || "",
+      dataset: { ...(attrs.dataset || {}) },
+      checked: Boolean(attrs.checked),
+      hidden: Boolean(attrs.hidden),
+      disabled: false,
+      value: attrs.value || "",
+      textContent: attrs.textContent || "",
+      innerHTML: "",
+      title: "",
+      style: {},
+      children: [],
+      attributes: {},
+      classList: {
+        add: (...cs) => cs.forEach((c) => classSet.add(c)),
+        remove: (...cs) => cs.forEach((c) => classSet.delete(c)),
+        toggle: (c, force) => (force === undefined ? (classSet.has(c) ? classSet.delete(c) : classSet.add(c)) : (force ? classSet.add(c) : classSet.delete(c))),
+        contains: (c) => classSet.has(c),
+      },
+      setAttribute(k, v) { this.attributes[k] = String(v); },
+      getAttribute(k) { return this.attributes[k] ?? null; },
+      appendChild(c) { this.children.push(c); return c; },
+      remove() {},
+      focus() {},
+      scrollIntoView() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+      dispatch(ev, payload = {}) {
+        for (const fn of listeners[ev] || []) {
+          fn({ target: this, preventDefault() {}, stopPropagation() {}, ...payload });
+        }
+      },
+    };
+  }
+
+  function bootWithTasks(initialTasks, options = {}) {
+    const store = new Map([["db_tasks_2026-12-25", JSON.stringify(initialTasks)]]);
+    const localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] || null,
+    };
+    const checkEls = nextPriority.map((k) => makeEl("input", { className: "daily-check", dataset: { taskKey: k } }));
+    const checkByKey = new Map(checkEls.map((el) => [el.dataset.taskKey, el]));
+    const cwInput = makeEl("input", { className: "cw-input", dataset: { cwIdx: "0", answer: "test", fullWord: "test" } });
+    const cwScore = makeEl("span", { id: "cw-score-badge" });
+    const cwCheckBtn = makeEl("button", { id: "cw-check-btn" });
+    const enBuilderCard = makeEl("div", {
+      dataset: {
+        enBuilderCard: "0",
+        enChunks: JSON.stringify(["We", "go"]),
+        enPrefix: "",
+        enSuffix: "",
+        enAnswer: "We go",
+        enAccepted: "[]",
+        enDistractor: "",
+      },
+    });
+    const enBuilderCheck = makeEl("button", { dataset: { enBuilderCheck: "0" } });
+    const enBuilderSlots = makeEl("div", { dataset: { enBuilderSlots: "0" } });
+    const enBuilderFb = makeEl("div", { dataset: { enBuilderFeedback: "0" }, hidden: true });
+    enBuilderFb.querySelector = () => makeEl("strong");
+    const enBuilderPool = makeEl("div", { dataset: { enBuilderPool: "0" } });
+    const enBuilderChips = [
+      makeEl("button", { dataset: { enChunkIdx: "0" }, textContent: "We" }),
+      makeEl("button", { dataset: { enChunkIdx: "1" }, textContent: "go" }),
+    ];
+    enBuilderPool.querySelectorAll = (sel) => (sel === "[data-en-chunk-idx]" ? enBuilderChips : []);
+    enBuilderCard.querySelector = () => null;
+
+    const byId = {
+      "daily-brief-config": makeEl("script", { textContent: JSON.stringify({ run_date: "2026-12-25", japanese_week: 1, japanese_level: "N5-starter", jp_stage: { stage_key: "N5-W1", label: "Week 1" } }) }),
+      "panel-today": makeEl("section"),
+      "panel-review": makeEl("section"),
+      "panel-english": makeEl("section"),
+      "panel-japanese": makeEl("section"),
+      "panel-news": makeEl("section"),
+      "next-action-title": makeEl("strong"),
+      "next-action-desc": makeEl("p"),
+      "next-action-btn": makeEl("button"),
+      "progress-fill": makeEl("div"),
+      "progress-label": makeEl("span"),
+      "streak-count": makeEl("strong"),
+      "streak-hint": makeEl("small"),
+      "cloud-sync-pill": makeEl("span"),
+      "cw-score-badge": cwScore,
+      "cw-check-btn": cwCheckBtn,
+    };
+    const document = {
+      visibilityState: "visible",
+      body: makeEl("body"),
+      activeElement: null,
+      getElementById: (id) => byId[id] || null,
+      querySelector(sel) {
+        if (sel === '[data-en-builder-card="0"]') return enBuilderCard;
+        if (sel === '[data-en-builder-slots="0"]') return enBuilderSlots;
+        if (sel === '[data-en-builder-check="0"]') return enBuilderCheck;
+        if (sel === '[data-en-builder-feedback="0"]') return enBuilderFb;
+        if (sel === '[data-en-builder-pool="0"]') return enBuilderPool;
+        return null;
+      },
+      querySelectorAll(sel) {
+        if (sel === ".daily-check") return checkEls;
+        if (sel === "[data-en-builder-card]") return options.withEnBuilder ? [enBuilderCard] : [];
+        if (sel === ".cw-input") return options.withCw ? [cwInput] : [];
+        return [];
+      },
+      createElement: (tag) => makeEl(tag),
+      createDocumentFragment: () => makeEl("frag"),
+      createTextNode: (t) => ({ textContent: t }),
+      addEventListener() {},
+    };
+    const pendingFetches = [];
+    const fetchFn = options.fetchFn
+      ? (url, init) => options.fetchFn(url, init, pendingFetches)
+      : async () => ({ ok: false, status: 503, json: async () => ({ configured: false }) });
+
+    const sandbox = {
+      window: null,
+      document,
+      localStorage,
+      location: { protocol: options.protocol || "file:", hash: "" },
+      history: { replaceState() {} },
+      navigator: {},
+      scrollTo() {},
+      HTMLAudioElement: class {},
+      fetch: fetchFn,
+      setTimeout,
+      clearTimeout,
+      setInterval: () => 1,
+      clearInterval() {},
+      requestAnimationFrame: (fn) => fn(),
+      console, Date, Math, JSON, Map, Set, WeakMap, WeakSet, Array, Object, Number, String, Boolean, RegExp, Error, Promise,
+      encodeURIComponent, URL,
+      Blob: class {}, FileReader: class {}, FormData: class {}, DataView, ArrayBuffer, SpeechSynthesisUtterance: class {},
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    sandbox.__SYNC_MERGE__ = { mergeDailyProgress, computeEnInputProgress, computeEnBuilderProgress, computeToeflBandProfile, gradeJpBuilderOrder };
+    vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
+    return { checkByKey, store, enBuilderChips, enBuilderCheck, cwInput, byId, pendingFetches };
+  }
+
+  // 1. Every prefix of NEXT_PRIORITY (specifically including 4 EN tasks done -> nextKey === "jp_grammar") must boot with zero errors!
+  for (let n = 0; n <= nextPriority.length; n += 1) {
+    const tasks = {};
+    for (let i = 0; i < n; i += 1) tasks[nextPriority[i]] = true;
+    const res = bootWithTasks(tasks);
+    if (n === 4) {
+      assert.equal(res.byId["next-action-title"].textContent, "日语拼句助词 + 变形反射");
+    }
+  }
+
+  // 2. Accidental check -> immediate uncheck -> true completion via en_builder auto-check + stale cloud response must stay checked!
+  let resolveStaleUncheck = null;
+  const h = bootWithTasks({}, {
+    protocol: "https:",
+    withEnBuilder: true,
+    fetchFn(url, init) {
+      if (String(url).includes("/api/sync") && (!init || !init.method || init.method === "GET")) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, daily: {} }) });
+      }
+      const body = init?.body ? JSON.parse(init.body) : {};
+      if (body?.kind === "tasks" && body?.patch?.en_builder === false) {
+        return new Promise((resolve) => { resolveStaleUncheck = resolve; });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, merged: { en_builder: true, _updated_at: { en_builder: body?.patch?._updated_at?.en_builder || Date.now() } } }),
+      });
+    },
+  });
+
+  const cb = h.checkByKey.get("en_builder");
+  cb.checked = true;
+  cb.dispatch("change");
+  assert.equal(cb.checked, true);
+
+  cb.checked = false;
+  cb.dispatch("change");
+  assert.equal(cb.checked, false);
+  const afterUncheck = JSON.parse(h.store.get("db_tasks_2026-12-25"));
+  assert.equal(afterUncheck.en_builder, false);
+  assert.ok(afterUncheck._reset_at?.en_builder > 0);
+
+  // Now actually finish en_builder -> must auto-check & clear _reset_at!
+  h.enBuilderChips[0].dispatch("click");
+  h.enBuilderChips[1].dispatch("click");
+  h.enBuilderCheck.dispatch("click");
+  assert.equal(cb.checked, true);
+  const afterComplete = JSON.parse(h.store.get("db_tasks_2026-12-25"));
+  assert.equal(afterComplete.en_builder, true);
+  assert.equal(afterComplete._reset_at?.en_builder, undefined);
+
+  // Resolve the earlier out-of-order uncheck response -> must NOT revert cb.checked!
+  if (resolveStaleUncheck) {
+    resolveStaleUncheck({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        merged: { en_builder: false, _reset_at: { en_builder: afterUncheck._reset_at.en_builder } },
+      }),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  assert.equal(cb.checked, true);
+  assert.equal(JSON.parse(h.store.get("db_tasks_2026-12-25")).en_builder, true);
+
+  // 3. Filling the final Complete-the-Words blank auto-checks en_input when no other input cards exist
+  const hCw = bootWithTasks({}, { withCw: true });
+  hCw.cwInput.value = "test";
+  hCw.cwInput.dispatch("input");
+  assert.equal(hCw.checkByKey.get("en_input").checked, true);
 });

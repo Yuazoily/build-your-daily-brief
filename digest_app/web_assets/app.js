@@ -16,6 +16,14 @@
     const JP_VERB_BANK = Array.isArray(_JP_BANKS.verbs) ? _JP_BANKS.verbs : [];
     const JP_ADJ_BANK = Array.isArray(_JP_BANKS.adjs) ? _JP_BANKS.adjs : [];
     const JP_DRILL_AUDIO_MAP = _DB_CONFIG.jp_drill_audio_map && typeof _DB_CONFIG.jp_drill_audio_map === "object" ? _DB_CONFIG.jp_drill_audio_map : {};
+    const DEMO_MODE = Boolean(_DB_CONFIG.demo_mode);
+    const demoRibbonCloseBtn = document.getElementById("demo-ribbon-close");
+    if (demoRibbonCloseBtn) {
+      demoRibbonCloseBtn.addEventListener("click", () => {
+        const ribbon = document.getElementById("demo-ribbon");
+        if (ribbon) ribbon.hidden = true;
+      });
+    }
     const buttons = Array.from(document.querySelectorAll(".nav-button"));
     const panels = {
       today: document.getElementById("panel-today"),
@@ -549,7 +557,7 @@
     }
 
     // Cloudflare D1 automatic bidirectional sync (single-tenant 'owner')
-    let cloudEnabled = location.protocol === "http:" || location.protocol === "https:";
+    let cloudEnabled = !DEMO_MODE && (location.protocol === "http:" || location.protocol === "https:");
     let lastCloudSyncMs = 0;
     let cloudHydrating = false;
     const draftSyncTimers = new Map();
@@ -594,9 +602,11 @@
         }
         if (payload?.action === "daily_patch" && data?.merged && typeof data.merged === "object") {
           if (payload.kind === "tasks") {
-            saveDailyTasks(RUN_DATE, data.merged);
+            const latestLocal = loadJSON(checkKey, {});
+            const reconciled = mergeTasksCompletedWins(latestLocal, data.merged);
+            saveDailyTasks(RUN_DATE, reconciled);
             dailyChecks.forEach((cb) => {
-              cb.checked = Boolean(data.merged[cb.dataset.taskKey]);
+              cb.checked = Boolean(reconciled[cb.dataset.taskKey]);
             });
             updateChecklistUI(false);
           } else if (payload.kind === "jp_drill") {
@@ -893,8 +903,10 @@
           if (meta.tab) {
             let ctaText = meta.cta;
             let jumpSubtab = meta.subtab;
+            const jpg = nextKey === "jp_grammar" ? getJpGrammarProgress() : null;
             if (
               nextKey === "jp_grammar" &&
+              jpg &&
               jpg.bTotal > 0 &&
               jpg.bDone === jpg.bTotal &&
               jpg.cTotal > 0 &&
@@ -971,10 +983,18 @@
       const cb = dailyCheckByKey.get(taskKey);
       if (cb && !cb.checked) {
         cb.checked = true;
-        const ts = Date.now();
         const next = loadJSON(checkKey, {});
+        const prevReset = Number(next?._reset_at?.[taskKey] || 0);
+        const prevUpd = Number(next?._updated_at?.[taskKey] || 0);
+        const ts = Math.max(Date.now(), prevReset + 1, prevUpd + 1);
         next[taskKey] = true;
         next._updated_at = { ...(next._updated_at || {}), [taskKey]: ts };
+        if (next._reset_at && typeof next._reset_at === "object") {
+          const nextResets = { ...next._reset_at };
+          delete nextResets[taskKey];
+          if (Object.keys(nextResets).length) next._reset_at = nextResets;
+          else delete next._reset_at;
+        }
         saveDailyTasks(RUN_DATE, next);
         syncToCloud({
           action: "daily_patch",
@@ -990,14 +1010,22 @@
     dailyChecks.forEach((cb) => {
       cb.checked = Boolean(savedTasks[cb.dataset.taskKey]);
       cb.addEventListener("change", () => {
-        const ts = Date.now();
         const key = cb.dataset.taskKey;
         const next = loadJSON(checkKey, {});
+        const prevReset = Number(next?._reset_at?.[key] || 0);
+        const prevUpd = Number(next?._updated_at?.[key] || 0);
+        const ts = Math.max(Date.now(), prevReset + 1, prevUpd + 1);
         next[key] = cb.checked;
         const patch = { [key]: cb.checked };
         if (cb.checked) {
           next._updated_at = { ...(next._updated_at || {}), [key]: ts };
           patch._updated_at = { [key]: ts };
+          if (next._reset_at && typeof next._reset_at === "object") {
+            const nextResets = { ...next._reset_at };
+            delete nextResets[key];
+            if (Object.keys(nextResets).length) next._reset_at = nextResets;
+            else delete next._reset_at;
+          }
         } else {
           next._reset_at = { ...(next._reset_at || {}), [key]: ts };
           patch._reset_at = { [key]: ts };
@@ -1234,6 +1262,7 @@
           const box = document.createElement("textarea");
           box.className = "draft-box";
           box.rows = 3;
+          if (item.kind === "jp") box.lang = "ja";
           box.placeholder = "合书盲写回译（写完展开参考核对）...";
           if (preservedDrafts.has(item.id)) {
             box.value = preservedDrafts.get(item.id);
@@ -1245,6 +1274,7 @@
           summary.textContent = "核对参考答案与当时草稿";
           const refP = document.createElement("p");
           refP.className = "ref-text";
+          if (item.kind === "jp") refP.lang = "ja";
           refP.textContent = item.reference || "";
           details.appendChild(summary);
           details.appendChild(refP);
@@ -1257,6 +1287,7 @@
           if (item.user_draft) {
             const draftP = document.createElement("p");
             draftP.className = "muted-note";
+            if (item.kind === "jp") draftP.lang = "ja";
             draftP.textContent = `上次作答：${item.user_draft}`;
             details.appendChild(draftP);
           }
@@ -1529,7 +1560,97 @@
     }
 
     // Gemini Bone-Crushing Grader (/api/grade)
+    async function buildDemoGradeResponse(payload) {
+      await new Promise((r) => setTimeout(r, 320));
+      const mode = payload?.mode === "jp" ? "jp" : "en";
+      const isEssay = mode === "en" && payload?.writing_mode === "essay";
+      const isRetest = Boolean(payload?.is_retest);
+      const draft = String(payload?.user_draft || "").trim();
+      const ref = String(payload?.reference || "").trim();
+      const modelLabel = "Demo 模拟批改（部署后接入 DeepSeek/Gemini）";
+      if (mode === "jp") {
+        const same = normalizeGradeComparable(draft) !== "" && normalizeGradeComparable(draft) === normalizeGradeComparable(ref);
+        const hasPunct = /[。！？]$/.test(draft);
+        const bugs = [];
+        if (!same && draft.length < 6) {
+          bugs.push({
+            type: "结构不完整",
+            original: draft || "（空白）",
+            fixed: ref || "毎日少しずつ日本語を勉強します。",
+            reason: "演示模式检测到句子偏短，建议补全主语/地点/动作与句末です・ます体。",
+          });
+        } else if (!same && !hasPunct) {
+          bugs.push({
+            type: "标点规范",
+            original: draft,
+            fixed: `${draft}。`,
+            reason: "正式日语句末建议补上句号「。」，养成书面输出规范。",
+          });
+        }
+        return {
+          ok: true,
+          model: modelLabel,
+          result: {
+            praise_cn: bugs.length === 0 ? "语序与助词骨架准确，这是静态演示模式的模拟通关反馈。" : "主干表达已成型，修正以下小细节会更地道。",
+            is_zero_bug: bugs.length === 0,
+            bugs,
+            corrected_jp: ref || (hasPunct ? draft : `${draft}。`),
+            corrected_kana: "",
+            natural_upgrade_jp: "",
+            retest_skeleton_cn: isRetest ? "" : "时间 + 場所 で 宾语 を 动词ます",
+            retest_cn: isRetest ? "" : "我每天晚上在书房读日文小说。",
+          },
+        };
+      }
+      const words = draft.split(/\s+/).filter(Boolean);
+      const endsPunct = /[.!?]$/.test(draft);
+      const startsCap = /^[A-Z]/.test(draft);
+      const bugs = [];
+      if (draft && !startsCap) {
+        bugs.push({
+          type: "大小写",
+          original: words[0] || draft.slice(0, 8),
+          fixed: (words[0] || draft.slice(0, 8)).replace(/^./, (c) => c.toUpperCase()),
+          reason: "英文句首字母需大写。",
+        });
+      }
+      if (draft && !endsPunct) {
+        bugs.push({
+          type: "标点",
+          original: draft.slice(-16),
+          fixed: `${draft.slice(-16)}.`,
+          reason: "句末缺少结束标点，正式写作中会被扣分。",
+        });
+      }
+      if (isEssay && words.length < 40) {
+        bugs.push({
+          type: "篇幅不足",
+          original: `${words.length} 词`,
+          fixed: "建议至少 80–120 词",
+          reason: "演示模式下检测到篇幅较短，真实部署后会启用防虚高字数硬封顶评分。",
+        });
+      }
+      const simBand = isEssay ? (words.length >= 80 ? 4.5 : words.length >= 40 ? 3.5 : 2.5) : 0;
+      const fixedEn = ref || (draft ? `${startsCap ? draft : draft[0].toUpperCase() + draft.slice(1)}${endsPunct ? "" : "."}` : "Although digital tools simplify note-taking, writing by hand still helps learners organize their thoughts.");
+      return {
+        ok: true,
+        model: modelLabel,
+        result: {
+          praise_cn: bugs.length === 0 ? "句子结构清晰，大小写与标点规范（演示模式模拟反馈）。" : "核心意思已经传达，修掉下面这些硬伤即可更自然。",
+          is_zero_bug: bugs.length === 0,
+          bugs,
+          corrected_en: fixedEn,
+          rubric_cn: isEssay ? "演示模式估算分：部署后将由 DeepSeek / Gemini 按 2026 TOEFL 1.0–6.0 评分标准逐项打分。" : "句子级快检（演示模式）：部署后自动接入真实大模型拆骨批改。",
+          toefl_band_6: isEssay && simBand ? `${simBand.toFixed(1)} / 6.0` : "",
+          toefl_score_band: isEssay ? "" : (bugs.length === 0 ? "5.0 / 5.0" : "3.5 / 5.0"),
+          retest_skeleton_cn: isRetest || isEssay ? "" : "Although [A], [B] still holds practical value for [C].",
+          retest_cn: isRetest || isEssay ? "" : "虽然在线课程非常灵活，但线下讨论对培养团队协作能力仍有实际价值。",
+        },
+      };
+    }
+
     async function callGeminiGrade(payload) {
+      if (DEMO_MODE) return buildDemoGradeResponse(payload);
       const resp = await fetch("/api/grade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1652,6 +1773,7 @@
           if (b.original) {
             const del = document.createElement("span");
             del.className = "grade-del";
+            if (mode === "jp") del.lang = "ja";
             del.textContent = b.original;
             diff.appendChild(del);
             const arrow = document.createTextNode(" → ");
@@ -1659,6 +1781,7 @@
           }
           const fix = document.createElement("span");
           fix.className = "grade-fix";
+          if (mode === "jp") fix.lang = "ja";
           fix.textContent = b.fix || "";
           diff.appendChild(fix);
           item.appendChild(diff);
@@ -1687,6 +1810,7 @@
         : (mode === "jp" ? `零报错修正版（${jpStageLbl} 礼貌体）` : "零报错高分修正版");
       fixedBox.appendChild(fixedTitle);
       const fixedLine = document.createElement("p");
+      if (mode === "jp") fixedLine.lang = "ja";
       fixedLine.textContent = fixedText;
       fixedBox.appendChild(fixedLine);
 
@@ -1694,12 +1818,14 @@
         if (res.corrected_kana) {
           const kanaP = document.createElement("p");
           kanaP.className = "muted-note";
+          kanaP.lang = "ja";
           kanaP.textContent = `平假名：${res.corrected_kana}`;
           fixedBox.appendChild(kanaP);
         }
         if (res.casual_jp) {
           const casP = document.createElement("p");
           casP.className = "muted-note";
+          casP.lang = "ja";
           casP.textContent = `简体口语：${res.casual_jp}`;
           fixedBox.appendChild(casP);
         }
@@ -1725,6 +1851,7 @@
         res.phonetics_alerts.forEach((pa) => {
           const pill = document.createElement("span");
           pill.className = "grade-phon-pill";
+          pill.lang = "ja";
           pill.textContent = `【${pa.kind || "长/促音"}】${pa.word || ""}：${pa.tip_cn || "朗读两拍"}`;
           phonWrap.appendChild(pill);
         });
@@ -1738,6 +1865,13 @@
         rTitle.textContent = "15 秒同骨架换词复测";
         retestBox.appendChild(rTitle);
 
+        if (res.retest_skeleton_cn) {
+          const rSkel = document.createElement("p");
+          rSkel.className = "muted-note";
+          rSkel.textContent = `同骨架目标：${res.retest_skeleton_cn}`;
+          retestBox.appendChild(rSkel);
+        }
+
         const rCn = document.createElement("p");
         rCn.className = "grade-retest-cn";
         rCn.textContent = res.retest_cn;
@@ -1748,6 +1882,7 @@
         const rInput = document.createElement("input");
         rInput.type = "text";
         rInput.className = "blank-input";
+        if (mode === "jp") rInput.lang = "ja";
         rInput.placeholder = mode === "jp" ? "直接写出你的日文复测句..." : "Write your English retest sentence...";
         const rBtn = document.createElement("button");
         rBtn.type = "button";
@@ -1834,7 +1969,12 @@
             reference: en.reference_en || "",
             is_retest: false,
           });
-          if (statusEl) statusEl.textContent = "";
+          if (statusEl) {
+            const doneCb = dailyCheckByKey.get("en_output");
+            statusEl.textContent = doneCb && doneCb.checked
+              ? ""
+              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
+          }
           renderGradeResult(outEl, resp.result, "en", { model: resp.model, userDraft: draft });
           const bandNum = Number(resp.result?.band_6_num);
           if (Number.isFinite(bandNum) && bandNum > 0 && typeof recordEnMetricsPatch === "function") {
@@ -1873,7 +2013,12 @@
             japanese_week: JAPANESE_WEEK,
             japanese_level: JAPANESE_LEVEL,
           });
-          if (statusEl) statusEl.textContent = "";
+          if (statusEl) {
+            const doneCb = dailyCheckByKey.get("jp_output");
+            statusEl.textContent = doneCb && doneCb.checked
+              ? ""
+              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
+          }
           renderGradeResult(outEl, resp.result, "jp", {
             model: resp.model,
             userDraft: draft,
@@ -3294,6 +3439,7 @@
 
       const wordEl = document.createElement("div");
       wordEl.className = "drill-prompt-word";
+      wordEl.lang = "ja";
       wordEl.textContent = q.prompt;
       const targetEl = document.createElement("p");
       targetEl.className = "scene-sub";
@@ -3347,6 +3493,7 @@
           const b = document.createElement("button");
           b.type = "button";
           b.className = "drill-choice";
+          b.lang = "ja";
           b.textContent = choice;
           b.addEventListener("click", () => {
             if (jpDrillAnsweredCurrent) return;
@@ -3368,6 +3515,7 @@
         const ansStrong = document.createElement("strong");
         ansStrong.textContent = "正确答案：";
         const ansPara = document.createElement("p");
+        ansPara.lang = "ja";
         ansPara.textContent = String(q.answer || "");
         ansBox.appendChild(ansStrong);
         ansBox.appendChild(ansPara);
@@ -3566,14 +3714,33 @@
         lastCloudSyncMs = Date.now();
         const daily = data.daily && typeof data.daily === "object" ? data.daily : {};
 
-        // 1. Tasks merge (completed-wins across devices; local-only completed keys push up)
+        // 1. Tasks merge (completed-wins across devices; local-only completed keys & newer resets push up)
         const cloudTasks = daily.tasks && typeof daily.tasks === "object" ? daily.tasks : {};
         const localTasks = loadJSON(checkKey, {});
         const mergedTasks = mergeTasksCompletedWins(localTasks, cloudTasks);
         const localOnlyTasks = {};
+        const localOnlyUpd = {};
+        const localOnlyReset = {};
+        const localUpdMap = localTasks._updated_at && typeof localTasks._updated_at === "object" ? localTasks._updated_at : {};
+        const localResetMap = localTasks._reset_at && typeof localTasks._reset_at === "object" ? localTasks._reset_at : {};
+        const cloudUpdMap = cloudTasks._updated_at && typeof cloudTasks._updated_at === "object" ? cloudTasks._updated_at : {};
         Object.entries(localTasks).forEach(([k, v]) => {
-          if (!k.startsWith("_") && v && !cloudTasks[k]) localOnlyTasks[k] = true;
+          if (k.startsWith("_") || k === "updated_at" || k === "reset_at") return;
+          if (v && !cloudTasks[k]) {
+            localOnlyTasks[k] = true;
+            const updTs = Number(localUpdMap[k] || 0);
+            if (updTs > 0) localOnlyUpd[k] = updTs;
+          } else if (!v && cloudTasks[k]) {
+            const locResTs = Number(localResetMap[k] || 0);
+            const cldUpdTs = Number(cloudUpdMap[k] || cloudTasks.updated_at || 0);
+            if (locResTs > cldUpdTs) {
+              localOnlyTasks[k] = false;
+              localOnlyReset[k] = locResTs;
+            }
+          }
         });
+        if (Object.keys(localOnlyUpd).length) localOnlyTasks._updated_at = localOnlyUpd;
+        if (Object.keys(localOnlyReset).length) localOnlyTasks._reset_at = localOnlyReset;
         saveDailyTasks(RUN_DATE, mergedTasks);
         dailyChecks.forEach((cb) => {
           cb.checked = Boolean(mergedTasks[cb.dataset.taskKey]);
@@ -3893,7 +4060,7 @@
         });
         const payload = { answers, checked: Boolean(checkedFlag), updated_at: Date.now() };
         saveJSON(cwKey, payload);
-        maybeCompleteEnInput(Boolean(checkedFlag));
+        maybeCompleteEnInput(Boolean(checkedFlag) || getEnInputProgress().allDone);
         if (pushCloud) {
           clearTimeout(cwSyncTimer);
           cwSyncTimer = setTimeout(() => {
@@ -4244,6 +4411,7 @@
         cf_whisper_deepseek: "Whisper + DeepSeek 教练",
         browser_asr_diff: "浏览器转写逐词比对",
         browser_asr_deepseek: "转写 + DeepSeek 口语教练",
+        demo_mode: "Demo 模拟评测（部署后接入 Gemini/Workers AI）",
       };
       return map[provider] || "AI 语音评测";
     }
@@ -4539,6 +4707,41 @@
       const refText = mode === "scripted" ? String(btn?.dataset?.pronRef || "").trim() : "";
       const questionEn = mode === "interview" ? String(btn?.dataset?.pronQuestion || "").trim() : "";
       setPronunciationButtonsBusy(true, btn);
+      if (DEMO_MODE) {
+        await new Promise((r) => setTimeout(r, 280));
+        const sampleText = manualTx || refText || "Today I focused on speaking clearly with natural rhythm and pauses.";
+        const refWords = String(refText || sampleText).replace(/[^a-zA-Z0-9'\s-]/g, " ").split(/\s+/).filter(Boolean);
+        const hypSet = new Set(String(sampleText).toLowerCase().replace(/[^a-zA-Z0-9'\s-]/g, " ").split(/\s+/).filter(Boolean));
+        const wordItems = refWords.slice(0, 28).map((w, i) => {
+          const hit = hypSet.has(w.toLowerCase());
+          const acc = hit ? Math.max(76, 94 - (i % 4) * 5) : 48;
+          return {
+            word: w,
+            accuracy: acc,
+            errorType: hit ? "None" : "Omission",
+          };
+        });
+        const avgAcc = wordItems.length ? Math.round(wordItems.reduce((a, b) => a + b.accuracy, 0) / wordItems.length) : 82;
+        const demoPron = {
+          ok: true,
+          provider: "demo_mode",
+          toefl_band: avgAcc >= 85 ? 4.5 : avgAcc >= 70 ? 3.5 : 2.5,
+          transcript: sampleText,
+          scores: {
+            pronunciation: avgAcc,
+            accuracy: avgAcc,
+            fluency: Math.min(95, avgAcc + 3),
+            completeness: Math.min(98, avgAcc + 4),
+          },
+          words: wordItems,
+          delivery_tip_cn: "演示模式根据你的文本生成了模拟逐词评测结果；部署到 Cloudflare Pages 并配置密钥后将启用真实音频多模态评测。",
+        };
+        renderPronunciationResult(panel, demoPron, mode, false);
+        markTaskCompleted("en_speaking");
+        if (speakingDoneBtn) speakingDoneBtn.textContent = "已打卡口语 ✓";
+        setPronunciationButtonsBusy(false, null);
+        return;
+      }
       renderPronunciationNote(panel, forceTranscriptOnly ? "正在按转写文本提交 AI 口语批改..." : "正在本地转码 WAV 并提交免 Azure 双引擎评测...", false);
       try {
         const form = new FormData();
@@ -4590,6 +4793,8 @@
           return;
         }
         renderPronunciationResult(panel, data, mode, truncated);
+        markTaskCompleted("en_speaking");
+        if (speakingDoneBtn) speakingDoneBtn.textContent = "已打卡口语 ✓";
         if (typeof recordEnMetricsPatch === "function") {
           const redWords = Array.isArray(data.words)
             ? data.words
@@ -5180,7 +5385,12 @@
             user_draft: draft,
             is_retest: true,
           });
-          if (statusEl) statusEl.textContent = "";
+          if (statusEl) {
+            const doneCb = dailyCheckByKey.get("en_output");
+            statusEl.textContent = doneCb && doneCb.checked
+              ? ""
+              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
+          }
           renderGradeResult(outEl, resp.result, "en", { model: resp.model, userDraft: draft });
           if (resp.result?.corrected_en) {
             latestEssayCorrectedEn = String(resp.result.corrected_en).trim();
@@ -5543,4 +5753,8 @@
     renderToeflProfileCard();
     renderTaskSubProgress();
     activate(location.hash.slice(1) || "today");
-    hydrateFromCloud(true);
+    if (DEMO_MODE) {
+      setSyncPill("交互演示模式（本地保存）", "纯静态交互演示版；部署至 Cloudflare 后支持多端 D1 云同步");
+    } else {
+      hydrateFromCloud(true);
+    }

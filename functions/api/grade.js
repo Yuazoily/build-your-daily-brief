@@ -30,6 +30,7 @@ const DEEPSEEK_EN_SYSTEM = [
   '- "bugs": array of { "tag": string, "original": string, "fix": string, "reason_cn": string }',
   '- "corrected_en": string',
   '- "lego_blocks": array of string',
+  '- "retest_skeleton_cn": string (复测沿用的原句语法骨架公式，须绑定本次出错的语法点；无复测时返回 "")',
   '- "retest_cn": string',
 ].join("\n");
 
@@ -60,6 +61,7 @@ const DEEPSEEK_JP_SYSTEM = [
   '- "corrected_kana": string',
   '- "casual_jp": string',
   '- "phonetics_alerts": array of { "word": string, "kind": string, "tip_cn": string }',
+  '- "retest_skeleton_cn": string (复测沿用的原句语法骨架公式，须绑定本次出错的助词/句型/时态语法点；无复测时返回 "")',
   '- "retest_cn": string',
 ].join("\n");
 
@@ -90,6 +92,7 @@ const EN_SCHEMA = {
       type: "ARRAY",
       items: { type: "STRING" },
     },
+    retest_skeleton_cn: { type: "STRING" },
     retest_cn: { type: "STRING" },
   },
   required: [
@@ -100,6 +103,7 @@ const EN_SCHEMA = {
     "bugs",
     "corrected_en",
     "lego_blocks",
+    "retest_skeleton_cn",
     "retest_cn",
   ],
 };
@@ -125,6 +129,7 @@ const JP_SCHEMA = {
         required: ["word", "kind", "tip_cn"],
       },
     },
+    retest_skeleton_cn: { type: "STRING" },
     retest_cn: { type: "STRING" },
   },
   required: [
@@ -135,6 +140,7 @@ const JP_SCHEMA = {
     "corrected_kana",
     "casual_jp",
     "phonetics_alerts",
+    "retest_skeleton_cn",
     "retest_cn",
   ],
 };
@@ -258,8 +264,11 @@ function buildEnglishPrompt({ promptCn, userDraft, reference, isRetest, taskType
       ? "5. toefl_score_band & rubric_cn: 仅按句子级语言质量打分（0-5 分制，如 \"4.5/5\"）：重点看语义是否忠实于「中文原题」、主谓一致/单复数/时态/词性准确度、邮件礼貌得体性与搭配自然度。严禁以「篇幅短、只有一两句、论证单薄、没有举例子或具体场景」为由扣分或给建议；语义完整且无语法硬伤的翻译应给 4.5–5.0（如 \"4.5/5\" 或 \"5.0/5\"）。rubric_cn 用 1 句直白中文点评句子级语言质量与语气得体性。"
       : "5. toefl_score_band & rubric_cn: 仅按句子级语言质量打分（0-5 分制，如 \"4.5/5\"）：重点看语义是否忠实于「中文原题」、主谓一致/单复数/时态/词性准确度、搭配自然度。严禁以「篇幅短、只有一两句、论证单薄、没有举例子或具体场景」为由扣分或给建议；语义完整且无语法硬伤的翻译应给 4.5–5.0（如 \"4.5/5\" 或 \"5.0/5\"）。rubric_cn 用 1 句直白中文点评句子级语言质量。",
     isRetest
-      ? "6. retest_cn: 本次是复测验收，retest_cn 必须返回空字符串 \"\"，不再生成新的复测题。"
-      : "6. retest_cn: 若 is_zero_bug 为 true，retest_cn 返回空字符串 \"\"；若存在错误（is_zero_bug 为 false），必须生成 1 句专门针对本次 bugs 中核心语法错误（如主谓一致、单复数、时态、名词修饰）的极简中文短句用于复测：严格控制在 15 个中文字以内，只使用最基础高频词汇（如学生、书、咖啡、图书馆、老师），严禁照抄原题，严禁引入新的复杂业务/职场生词（例如不得出现“客户沟通流程、系统记录、数据分析工具”这类增加词汇负担的新词）。",
+      ? '6. retest_skeleton_cn & retest_cn: 本次是复测验收，retest_skeleton_cn 与 retest_cn 均必须返回空字符串 ""，不再生成新的复测题。'
+      : '6. retest_skeleton_cn & retest_cn: 若 is_zero_bug 为 true，两者均返回空字符串 ""；若存在错误（is_zero_bug 为 false），必须严格执行【同骨架换词】：\n' +
+        '   - 先填 retest_skeleton_cn：抽出中文原题与 corrected_en 的核心句法骨架，并显式绑定本次 bugs 暴露的语法点（如被动语态、主谓一致、定语从句、后置修饰、时态呼应等），格式示例："主语 + 被动语态 + 原因/时间状语" 或 "主语 + 动词 + 名词 + 后置修饰(for doing/that...)"。\n' +
+        '   - 再填 retest_cn（12–30 个中文字，与原句结构复杂度匹配）：必须严格沿用上述同一句法骨架，强迫用户重新套用刚才出错的语法规则，只把具体人物、名词、时间地点与动作换成全新的常见日常词（不要引入生僻商业/技术术语）。\n' +
+        '   - 严禁敷衍输出与原句结构无关的万能废话句（严禁出现“我每天早上喝咖啡”“我每天在图书馆学日语”“学生在图书馆看书”这类无关短句），也严禁照抄原题。',
     "",
     `中文原题：${promptCn || "（自由造句）"}`,
     reference ? `参考思路（仅作对照，不必死扣逐字一致）：${reference}` : "",
@@ -328,11 +337,14 @@ function buildJapanesePrompt({ promptCn, userDraft, reference, isRetest, japanes
     "   - ④ 动词/形容词变形误拼或漏译情态/否定/时态（如「学ぶします」、漏译「可以/想/必须」）",
     "   - ⑤ 外来语片假名拼写与词义误用（如把 ペン 写成英文 pen）",
     "   - 【严禁误报/幻觉】：严禁把「提示/建议/可选优化/风格偏好」写进 bugs；严禁对用户已经写对的助词或词（如用户已写「荷物を」而解释说“可以保留を”）报错；original 与 fix 实质相同的条目严禁输出；不要把同一个漏译情态拆成两条重复计错。",
-    `4. corrected_jp: 零报错 ${weekSpec.label} 礼貌体修正版——必须完整还原中文原题的全部语义（含情态/否定/时态），且自身按上述规则必须 0 报错（绝不能让用户把你的修正版再提交时又报出新硬伤）；corrected_kana: 完整平假名（加必要空格分词）读音；casual_jp: 1 句自然简体口语对照。`,
+    `4. corrected_jp: 零报错 ${weekSpec.label} 礼貌体修正版——必须完整还原中文原题的全部语义（含情态/否定/时态），且自身按上述规则必须 0 报错（绝不能让用户把你的修正版再提交时又报出新硬伤）；所有日文输出字段（corrected_jp、casual_jp、bugs[].fix、phonetics_alerts[].word）必须严格使用标准日语新字体汉字（如 美術館、展示、展覧、図書館、電車、毎週、先週、来週、決定），严禁混入中国简体汉字；corrected_kana: 完整平假名（加必要空格分词）读音；casual_jp: 1 句自然简体口语对照。`,
     "5. phonetics_alerts: 专门列出修正句中所有包含【长音】或【促音】的词（无则空数组 []），每项 { word, kind ('长音' | '促音' | '长音+促音'), tip_cn (提醒出声朗读两拍要点) }。",
     isRetest
-      ? "6. retest_cn: 本次是复测验收，retest_cn 必须返回空字符串 \"\"，不再生成新的复测题。"
-      : "6. retest_cn: 若 is_zero_bug 为 true，retest_cn 返回空字符串 \"\"；若存在错误（is_zero_bug 为 false），必须生成 1 句专门针对本次 bugs 中核心语法错误（如助词 は/が/を/に/で、语序、动词或形容词变形、情态表达）的极简中文短句用于复测：严格控制在 15 个中文字以内，只使用最基础高频词汇（如学校、书、咖啡、老师、图书馆），严禁照抄原题，严禁引入新的复杂业务/职场生词（例如不得出现“客户沟通流程、系统记录、数据分析工具”这类增加词汇负担的新词）。",
+      ? '6. retest_skeleton_cn & retest_cn: 本次是复测验收，retest_skeleton_cn 与 retest_cn 均必须返回空字符串 ""，不再生成新的复测题。'
+      : '6. retest_skeleton_cn & retest_cn: 若 is_zero_bug 为 true，两者均返回空字符串 ""；若存在错误（is_zero_bug 为 false），必须严格执行【同骨架换词（结构同构）】：\n' +
+        '   - 先填 retest_skeleton_cn：抽出中文原题与 corrected_jp 的核心助词链/句法骨架与时态情态，并显式绑定本次 bugs 暴露的语法点（如 "频率时间 + 和[人]一起 + [时间+宾语]を + 决定/动词"、"具体时间(に) + 场所(で) + 交通工具を + 换乘动作"）。\n' +
+        '   - 再填 retest_cn（10–26 个中文字，与原句从句/成分数一致）：必须严格保留同一套助词关系、语序骨架和出错的语法点，只把具体人物、时间、地点、名词和核心动词换成全新的常见日常词（不要引入生僻职场/专业术语）。\n' +
+        '   - 严禁敷衍输出与原句结构无关的模板短句（严禁出现“我每天早上喝咖啡”“我每天在图书馆学日语”“每天在图书馆看书”这类无关套话），也严禁照抄原题。',
     "",
     `中文原题：${promptCn || "（自由造句）"}`,
     reference ? `参考表达（语义完整性锚点；用户写等价自然表达同样算对，但必须覆盖核心语义与情态）：${reference}` : "",
@@ -386,7 +398,102 @@ function calcBigramOverlap(a, b) {
   return (2 * shared) / (a.length - 1 + totalB);
 }
 
-function isDuplicateRetest(promptCn, retestCn) {
+const JP_SHINJITAI_COMPOUNDS = [
+  ["展览", "展覧"],
+  ["美术馆", "美術館"],
+  ["图书馆", "図書館"],
+  ["电车", "電車"],
+  ["每周", "毎週"],
+  ["上周", "先週"],
+  ["下周", "来週"],
+  ["本周", "今週"],
+  ["今周", "今週"],
+  ["时间", "時間"],
+  ["决定", "決定"],
+  ["换乘", "乗換"],
+];
+
+const JP_SHINJITAI_CHAR_MAP = {
+  览: "覧", 馆: "館", 术: "術", 电: "電", 车: "車", 图: "図", 书: "書",
+  习: "習", 语: "語", 时: "時", 间: "間", 钟: "鐘", 买: "買", 卖: "売",
+  听: "聴", 说: "説", 话: "話", 读: "読", 请: "請", 谢: "謝", 对: "対",
+  关: "関", 进: "進", 开: "開", 问: "問", 门: "門", 飞: "飛", 饭: "飯",
+  鱼: "魚", 鸟: "鳥", 马: "馬", 长: "長", 红: "紅", 蓝: "藍", 绿: "緑",
+  气: "気", 风: "風", 阳: "陽", 脑: "脳", 网: "網", 软: "軟", 经: "経",
+  济: "済", 资: "資", 历: "歴", 练: "練", 试: "試", 错: "錯", 题: "題",
+  选: "選", 补: "補", 译: "訳", 词: "詞", 义: "義", 让: "譲", 给: "給",
+  个: "個", 东: "東", 业: "業", 两: "両", 严: "厳", 临: "臨", 举: "挙",
+  乐: "楽", 产: "産", 亲: "親", 亿: "億", 仅: "僅", 价: "価", 伟: "偉",
+  华: "華", 单: "単", 卫: "衛", 厅: "庁", 压: "圧", 县: "県", 发: "発",
+  变: "変", 员: "員", 响: "響", 园: "園", 围: "囲", 团: "団", 圆: "円",
+  场: "場", 坏: "壊", 块: "塊", 坚: "堅", 报: "報", 扩: "拡", 扫: "掃",
+  护: "護", 拥: "擁", 择: "択", 挂: "掛", 换: "換", 损: "損", 摇: "揺",
+  摄: "撮", 无: "無", 显: "顕", 晓: "暁", 暂: "暫", 杀: "殺", 杂: "雑",
+  权: "権", 极: "極", 构: "構", 标: "標", 树: "樹", 样: "様", 档: "檔",
+  桥: "橋", 梦: "夢", 检: "検", 欢: "歓", 岁: "歳", 归: "帰", 毕: "畢",
+  汉: "漢", 汤: "湯", 泽: "沢", 洁: "潔", 测: "測", 浓: "濃", 涂: "塗",
+  涌: "湧", 润: "潤", 涨: "漲", 渐: "漸", 游: "遊", 满: "満", 灭: "滅",
+  灵: "霊", 灾: "災", 烟: "煙", 烦: "煩", 烧: "焼", 热: "熱", 爱: "愛",
+  现: "現", 环: "環", 疗: "療", 监: "監", 矿: "鉱", 码: "碼", 确: "確",
+  离: "離", 种: "種", 积: "積", 稳: "穏", 穷: "窮", 竞: "競", 笔: "筆",
+  筑: "築", 签: "簽", 简: "簡", 篮: "籃", 类: "類", 粮: "糧", 紧: "緊",
+  约: "約", 级: "級", 纪: "紀", 纯: "純", 纲: "綱", 纳: "納", 纵: "縦",
+  纷: "紛", 纸: "紙", 线: "線", 组: "組", 细: "細", 织: "織", 终: "終",
+  结: "結", 绕: "繞", 绘: "絵", 绝: "絶", 统: "統", 继: "継", 绩: "績",
+  绪: "緒", 续: "続", 维: "維", 综: "総", 缓: "緩", 编: "編", 缘: "縁",
+  缩: "縮", 罗: "羅", 罚: "罰", 罢: "罷", 职: "職", 联: "連", 聪: "聡",
+  肃: "粛", 肠: "腸", 肤: "膚", 胜: "勝", 脉: "脈", 脏: "臓", 脸: "顔",
+  舰: "艦", 艰: "艱", 艺: "芸", 节: "節", 范: "範", 荣: "栄", 药: "薬",
+  获: "獲", 营: "営", 藏: "蔵", 虑: "慮", 见: "見", 观: "観", 规: "規",
+  视: "視", 觉: "覚", 计: "計", 订: "訂", 认: "認", 讨: "討", 训: "訓",
+  议: "議", 讯: "訊", 记: "記", 讲: "講", 许: "許", 论: "論", 设: "設",
+  访: "訪", 证: "証", 评: "評", 识: "識", 诉: "訴", 诊: "診", 诗: "詩",
+  诚: "誠", 诞: "誕", 该: "該", 详: "詳", 误: "誤", 诱: "誘", 课: "課",
+  谁: "誰", 调: "調", 谅: "諒", 谈: "談", 谋: "謀", 谜: "謎", 谨: "謹",
+  谱: "譜", 贝: "貝", 负: "負", 贡: "貢", 财: "財", 责: "責", 贤: "賢",
+  败: "敗", 账: "帳", 货: "貨", 质: "質", 贫: "貧", 购: "購", 贵: "貴",
+  贷: "貸", 贸: "貿", 费: "費", 贺: "賀", 赏: "賞", 赐: "賜", 赔: "賠",
+  赖: "頼", 赛: "賽", 赞: "賛", 赠: "贈", 趋: "趨", 跃: "躍", 轨: "軌",
+  转: "転", 轮: "輪", 轻: "軽", 载: "載", 较: "較", 辅: "輔", 辆: "両",
+  辈: "輩", 辉: "輝", 输: "輸", 边: "辺", 达: "達", 迁: "遷", 过: "過",
+  迈: "邁", 运: "運", 还: "還", 远: "遠", 违: "違", 连: "連", 迟: "遅",
+  迹: "跡", 适: "適", 逊: "遜", 递: "逓", 遗: "遺", 邮: "郵", 邻: "隣",
+  释: "釈", 鉴: "鑑", 针: "針", 钢: "鋼", 铁: "鉄", 铜: "銅", 银: "銀",
+  锁: "鎖", 锅: "鍋", 锋: "鋒", 锐: "鋭", 键: "鍵", 镜: "鏡", 闪: "閃",
+  闭: "閉", 闲: "閑", 闻: "聞", 阁: "閣", 阅: "閲", 队: "隊", 阴: "陰",
+  阵: "陣", 阶: "階", 际: "際", 陆: "陸", 陈: "陳", 险: "険", 隐: "隠",
+  难: "難", 雾: "霧", 页: "頁", 顶: "頂", 项: "項", 顺: "順", 须: "須",
+  顾: "顧", 顿: "頓", 颁: "頒", 预: "予", 领: "領", 颇: "頗", 频: "頻",
+  颗: "顆", 颜: "顔", 额: "額", 饥: "飢", 饮: "飲", 饰: "飾", 饱: "飽",
+  饼: "餅", 饿: "餓", 驱: "駆", 驻: "駐", 驾: "駕", 验: "験", 骑: "騎",
+  骗: "騙", 鲜: "鮮", 鸡: "鶏", 鸣: "鳴", 盐: "塩", 齐: "斉", 齿: "歯",
+  龄: "齢", 龙: "竜", 龟: "亀",
+};
+
+export function normalizeJpShinjitai(text) {
+  let out = String(text || "");
+  if (!out) return out;
+  for (const [sc, jp] of JP_SHINJITAI_COMPOUNDS) {
+    if (out.includes(sc)) out = out.replaceAll(sc, jp);
+  }
+  let mapped = "";
+  let changed = false;
+  for (const ch of out) {
+    const repl = JP_SHINJITAI_CHAR_MAP[ch];
+    if (repl) {
+      mapped += repl;
+      changed = true;
+    } else {
+      mapped += ch;
+    }
+  }
+  return changed ? mapped : out;
+}
+
+const CLICHE_RETEST_RE = /(?:每天(?:早上|晚上|上午|下午)?(?:都)?(?:喝咖啡|在图书馆学日语|在图书馆看书|在教室学日语)|学生在图书馆看书|我每天在图书馆学习|我每天早上喝咖啡)/;
+const PROMPT_STRUCTURAL_MARKER_RE = /(?:和.{1,6}一起|跟.{1,6}一起|换乘|转车|决定|因为|所以|虽然|但是|可以|必须|打算|一边|之前|之后|以后|已经|正在|的时候)/;
+
+export function isDuplicateRetest(promptCn, retestCn) {
   const normPrompt = normalizeCompareText(promptCn);
   const normRetest = normalizeCompareText(retestCn);
   if (!normPrompt || !normRetest) return false;
@@ -399,6 +506,18 @@ function isDuplicateRetest(promptCn, retestCn) {
     return true;
   }
   return calcBigramOverlap(normPrompt, normRetest) >= 0.78;
+}
+
+export function isUnrelatedClicheRetest(promptCn, retestCn) {
+  const normPrompt = normalizeCompareText(promptCn);
+  const normRetest = normalizeCompareText(retestCn);
+  if (!normPrompt || !normRetest) return false;
+  if (!CLICHE_RETEST_RE.test(normRetest)) return false;
+  if (/咖啡|图书馆|看书|学日语/.test(normPrompt)) return false;
+  if (PROMPT_STRUCTURAL_MARKER_RE.test(normPrompt) || normPrompt.length >= 11) {
+    return true;
+  }
+  return false;
 }
 
 const NON_ERROR_TAG_RE = /(?:提示|建议|优化|可选|备注|补充|说明|鼓励|表扬|润色|升级|进阶|风格|微调|选词建议|用词升级|表达优化|词汇提升|\b(?:tips?|suggestions?|style|stylistic|polish|upgrade|optional|enhancement|word\s*choice|phrasing|diction|vocabulary\s*upgrade|lexical\s*upgrade)\b)/i;
@@ -568,23 +687,29 @@ export function normalizeGradeResult(raw, mode, userDraft = "", opts = {}) {
     praise_cn: String(obj.praise_cn || (isZeroBug ? "句型骨架准确，暂无编译级错误。" : "")),
     is_zero_bug: isZeroBug,
     bugs,
+    retest_skeleton_cn: isZeroBug ? "" : String(obj.retest_skeleton_cn || "").trim(),
     retest_cn: isZeroBug ? "" : String(obj.retest_cn || ""),
   };
   if (mode === "jp") {
+    const jpBugs = bugs.map((b) => ({
+      ...b,
+      fix: normalizeJpShinjitai(b.fix),
+    }));
     const alerts = Array.isArray(obj.phonetics_alerts)
       ? obj.phonetics_alerts
           .filter((a) => a && typeof a === "object" && (a.word || a.tip_cn))
           .map((a) => ({
-            word: String(a.word || ""),
+            word: normalizeJpShinjitai(String(a.word || "")),
             kind: String(a.kind || "长/促音"),
             tip_cn: String(a.tip_cn || ""),
           }))
       : [];
     return {
       ...base,
-      corrected_jp: String(obj.corrected_jp || ""),
+      bugs: jpBugs,
+      corrected_jp: normalizeJpShinjitai(String(obj.corrected_jp || "")),
       corrected_kana: String(obj.corrected_kana || ""),
-      casual_jp: String(obj.casual_jp || ""),
+      casual_jp: normalizeJpShinjitai(String(obj.casual_jp || "")),
       phonetics_alerts: alerts,
     };
   }
@@ -860,26 +985,46 @@ export async function onRequestPost(context) {
       const out = await attempt.run(promptText);
       if (isRetest) {
         if (out?.result) {
+          out.result.retest_skeleton_cn = "";
           out.result.retest_cn = "";
         }
-      } else if (out?.result?.retest_cn && isDuplicateRetest(promptCn, out.result.retest_cn)) {
-        const dedupePrompt = [
-          promptText,
-          "",
-          `【重要纠偏】你刚才生成的 retest_cn（"${out.result.retest_cn}"）与中文原题（"${promptCn}"）完全相同或高度雷同！`,
-          "请必须更换全新的场景、主语和核心名词/动词，重新生成 1 句考查同一语法骨架的不同中文短句放入 retest_cn（严格 15 个中文字以内、只用基础高频词汇），严禁照抄或复用原题词汇。",
-        ].join("\n");
-        let replaced = false;
-        try {
-          const retryOut = await attempt.retry(dedupePrompt);
-          const candidateRetest = String(retryOut?.result?.retest_cn || "").trim();
-          if (candidateRetest && !isDuplicateRetest(promptCn, candidateRetest)) {
-            out.result.retest_cn = candidateRetest;
-            replaced = true;
+      } else if (out?.result?.retest_cn) {
+        const dupRetest = isDuplicateRetest(promptCn, out.result.retest_cn);
+        const clicheRetest = isUnrelatedClicheRetest(promptCn, out.result.retest_cn);
+        if (dupRetest || clicheRetest) {
+          const bugTags = Array.isArray(out.result.bugs)
+            ? out.result.bugs.map((b) => b.tag).filter(Boolean).join("、")
+            : "";
+          const reasonLine = dupRetest
+            ? `你刚才生成的 retest_cn（"${out.result.retest_cn}"）与中文原题（"${promptCn}"）完全相同或高度雷同！`
+            : `你刚才生成的 retest_cn（"${out.result.retest_cn}"）是与原句结构无关的敷衍模板句！`;
+          const dedupePrompt = [
+            promptText,
+            "",
+            `【重要纠偏】${reasonLine}`,
+            `请严格执行【同骨架换词】：保留原题（"${promptCn}"）的核心句法骨架、助词链/时态情态${bugTags ? `以及本次出错点（${bugTags}）` : ""}，先在 retest_skeleton_cn 写出骨架公式，再在 retest_cn 重新生成 1 句只替换具体人物、时间、地点、名词和动词的中文短句（10–26/30 中文字）。`,
+            "严禁照抄原题，严禁再使用“我每天早上喝咖啡”“我每天在图书馆学日语”“学生在图书馆看书”等无关套话。",
+          ].join("\n");
+          let replaced = false;
+          try {
+            const retryOut = await attempt.retry(dedupePrompt);
+            const candidateRetest = String(retryOut?.result?.retest_cn || "").trim();
+            if (
+              candidateRetest &&
+              !isDuplicateRetest(promptCn, candidateRetest) &&
+              !isUnrelatedClicheRetest(promptCn, candidateRetest)
+            ) {
+              out.result.retest_cn = candidateRetest;
+              out.result.retest_skeleton_cn = String(
+                retryOut?.result?.retest_skeleton_cn || out.result.retest_skeleton_cn || ""
+              ).trim();
+              replaced = true;
+            }
+          } catch (_) {}
+          if (!replaced) {
+            out.result.retest_skeleton_cn = "";
+            out.result.retest_cn = "";
           }
-        } catch (_) {}
-        if (!replaced) {
-          out.result.retest_cn = "";
         }
       }
       return jsonResponse({

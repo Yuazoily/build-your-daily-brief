@@ -1478,7 +1478,7 @@ assert.ok(!src.includes("gemini-2.5-flash"));
 const mod = await import(pathToFileURL("functions/api/grade.js").href);
 const helperCode = src.replace(/^import\\s+\\{[\\s\\S]*?\\}\\s+from\\s+["'][^"']+["'];\\s*/gm, "").split("async function callGemini")[0];
 const helperUrl = "data:text/javascript;base64," + Buffer.from(
-  helperCode + "\\nexport { DEEPSEEK_EN_SYSTEM, EN_SCHEMA, buildEnglishPrompt, buildJapanesePrompt, isDuplicateRetest, normalizeCompareText, calcBigramOverlap };",
+  helperCode + "\\nexport { DEEPSEEK_EN_SYSTEM, EN_SCHEMA, buildEnglishPrompt, buildJapanesePrompt, normalizeCompareText, calcBigramOverlap };",
   "utf8"
 ).toString("base64");
 const helper = await import(helperUrl);
@@ -1490,9 +1490,10 @@ assert.ok(helper.DEEPSEEK_EN_SYSTEM.includes("toefl_score_band"));
 assert.ok(helper.DEEPSEEK_EN_SYSTEM.includes("rubric_cn"));
 const p3 = helper.buildJapanesePrompt({ promptCn: "测试", userDraft: "テスト", reference: "", isRetest: false, japaneseWeek: 3 });
 assert.ok(p3.includes("Week 3"));
-assert.ok(p3.includes("15 个中文字以内"));
+assert.ok(p3.includes("同骨架换词"));
+assert.ok(p3.includes("10–26 个中文字"));
 const p3Retest = helper.buildJapanesePrompt({ promptCn: "测试", userDraft: "テスト", reference: "", isRetest: true, japaneseWeek: 3 });
-assert.ok(p3Retest.includes('retest_cn 必须返回空字符串 ""'));
+assert.ok(p3Retest.includes('retest_skeleton_cn 与 retest_cn 均必须返回空字符串 ""'));
 assert.ok(p3Retest.includes("不再生成新的复测题"));
 const enPrompt = helper.buildEnglishPrompt({ promptCn: "测试", userDraft: "test", reference: "", isRetest: false });
 const enRetestPrompt = helper.buildEnglishPrompt({ promptCn: "测试", userDraft: "test", reference: "", isRetest: true });
@@ -1507,8 +1508,9 @@ assert.ok(enPrompt.includes("不是 120 词完整作文"));
 assert.ok(enPrompt.includes("仅按句子级语言质量打分"));
 assert.ok(enPrompt.includes("严禁以「篇幅短"));
 assert.ok(enPrompt.includes("4.5–5.0"));
-assert.ok(enPrompt.includes("15 个中文字以内"));
-assert.ok(enRetestPrompt.includes('retest_cn 必须返回空字符串 ""'));
+assert.ok(enPrompt.includes("同骨架换词"));
+assert.ok(enPrompt.includes("12–30 个中文字"));
+assert.ok(enRetestPrompt.includes('retest_skeleton_cn 与 retest_cn 均必须返回空字符串 ""'));
 assert.ok(enRetestPrompt.includes("不再生成新的复测题"));
 const normEn = helper.normalizeGradeResult({
   praise_cn: "不错",
@@ -6793,6 +6795,86 @@ console.log("JP_DRILL_DEDUPE_OK");
         self.assertEqual(wf_data.get("permissions", {}).get("contents"), "read")
         self.assertIn("--local-only", wf_text)
         self.assertIn("requirements.txt", wf_text)
+
+    def test_jp_shinjitai_sanitizer_and_lang_ja_markup(self) -> None:
+        from digest_app.ai_study import _normalize_jp_shinjitai, _normalize_japanese_pack
+        from digest_app.fallback_banks import _JP_READING_FALLBACK_BY_TIER, _JP_VOCAB_FALLBACK_BY_TIER
+        from digest_app.local_site import _japanese_panel_html, _jp_reading_html, _jp_vocab_html
+
+        # Compound + single-char SC -> JP Shinjitai while preserving legitimate JP kanji
+        self.assertEqual(_normalize_jp_shinjitai("美术馆的展览"), "美術館的展覧")
+        self.assertEqual(_normalize_jp_shinjitai("每周决定去图书馆换乘电车"), "毎週決定去図書館乗換電車")
+        self.assertEqual(_normalize_jp_shinjitai("机の上に写真と映画の展示があります。"), "机の上に写真と映画の展示があります。")
+
+        # Normalizer sanitizes JP fields while leaving Chinese prompts/explanations intact
+        fb = fallback_study_pack("2026-12-25", "N5-starter", japanese_week=1)
+        raw = {
+            "jp_translation": [
+                {
+                    "cn_prompt": "我每周在美术馆看展览。",
+                    "hints": ["美术馆 美術館", "展览 展覧"],
+                    "polite_jp": "私は每周美术馆で展览を見ます。",
+                    "polite_kana": "わたしは まいしゅう びじゅつかんで てんらんを みます。",
+                    "casual_jp": "每周美术馆で展览を見る。",
+                    "particle_breakdown_cn": "在美术馆看展览用で。",
+                },
+                {
+                    "cn_prompt": "他今天下午坐电车去图书馆。",
+                    "hints": ["电车 電車", "图书馆 図書館"],
+                    "polite_jp": "彼は今日の午後、电车で图书馆へ行きます。",
+                    "polite_kana": "かれは きょうの ごご、でんしゃで としょかんへ いきます。",
+                    "casual_jp": "今日は电车で图书馆に行く。",
+                    "particle_breakdown_cn": "坐电车用で，去图书馆用へ。",
+                },
+            ]
+        }
+        norm = _normalize_japanese_pack(raw, fb, "N5-starter", japanese_week=1, run_date="2026-12-25")
+        self.assertEqual(norm["jp_translation"][0]["polite_jp"], "私は毎週美術館で展覧を見ます。")
+        self.assertEqual(norm["jp_translation"][0]["casual_jp"], "毎週美術館で展覧を見る。")
+        self.assertEqual(norm["jp_translation"][0]["cn_prompt"], "我每周在美术馆看展览。")
+        self.assertEqual(norm["jp_translation"][1]["polite_jp"], "彼は今日の午後、電車で図書館へ行きます。")
+
+        # Rendered HTML carries lang="ja" on Japanese surfaces
+        panel_html = _japanese_panel_html("2026-12-25", fb)
+        vocab_html = _jp_vocab_html(_JP_VOCAB_FALLBACK_BY_TIER["N5"][:2])
+        read_html = _jp_reading_html(_JP_READING_FALLBACK_BY_TIER["N5"][0])
+        self.assertIn('class="jp-text" lang="ja"', panel_html)
+        self.assertIn('class="jlpt-builder-frame" lang="ja"', panel_html)
+        self.assertIn('class="builder-pool jlpt-opt-pool" data-builder-pool="0" lang="ja"', panel_html)
+        self.assertIn('class="cloze-inline" lang="ja"', panel_html)
+        self.assertIn('class="phon-choices" lang="ja"', panel_html)
+        self.assertIn('class="draft-box" lang="ja" data-draft-key="today_jp_0"', panel_html)
+        self.assertIn('class="ref-text" lang="ja"', panel_html)
+        self.assertIn('class="quiz-q jp-vocab-stem" lang="ja"', vocab_html)
+        self.assertIn('class="quiz-options" lang="ja"', vocab_html)
+        self.assertIn('id="jp-reading-box" class="jp-reading-box hide-ruby" lang="ja"', read_html)
+
+
+    def test_demo_mode_relative_asset_base_and_ribbon(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            write_local_site(
+                proj, "demo_site", "2026-12-25", [], None, None,
+                study_pack=fallback_study_pack("2026-12-25"),
+                asset_base="./",
+                demo_mode=True,
+                demo_wizard_url="./wizard/",
+            )
+            html = (proj / "demo_site" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('id="demo-ribbon"', html)
+            self.assertIn('href="./wizard/"', html)
+            self.assertIn('"demo_mode": true', html)
+            self.assertIn('content="index,follow"', html)
+            self.assertIn('href="./manifest.json?v=', html)
+            self.assertIn('href="./assets/style.', html)
+            self.assertNotIn('href="/assets/', html)
+            self.assertNotIn('src="/assets/', html)
+            manifest = json.loads((proj / "demo_site" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest.get("start_url"), "./?source=pwa")
+            self.assertEqual(manifest.get("scope"), "./")
+            self.assertTrue(all(not str(ic.get("src", "")).startswith("/") for ic in manifest.get("icons", [])))
+            robots = (proj / "demo_site" / "robots.txt").read_text(encoding="utf-8")
+            self.assertIn("Allow: /", robots)
 
 
 if __name__ == "__main__":

@@ -1025,7 +1025,7 @@ def select_jp_reading_mode(run_date: str) -> str:
 
 def _sanitize_jp_ruby_segments(raw_segments: Any, plain_text: str) -> list[dict[str, str]]:
     """Keep ruby strictly on kanji-bearing segments; fall back to plain text if malformed."""
-    plain = str(plain_text or "")
+    plain = _normalize_jp_shinjitai(str(plain_text or ""))
     if not plain:
         return []
     if not isinstance(raw_segments, list):
@@ -1034,7 +1034,7 @@ def _sanitize_jp_ruby_segments(raw_segments: Any, plain_text: str) -> list[dict[
     for seg in raw_segments:
         if not isinstance(seg, dict):
             return [{"text": plain, "ruby": ""}]
-        txt = str(seg.get("text", ""))
+        txt = _normalize_jp_shinjitai(str(seg.get("text", "")))
         if not txt:
             continue
         ruby = str(seg.get("ruby", "")).strip()
@@ -1176,6 +1176,90 @@ def extract_jp_cooldown_words(
     if len(ranked) < 5:
         ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     return [w for w, _ in ranked[: max(1, int(top_k))]]
+
+
+_JP_SHINJITAI_COMPOUNDS: tuple[tuple[str, str], ...] = (
+    ("展览", "展覧"),
+    ("美术馆", "美術館"),
+    ("图书馆", "図書館"),
+    ("电车", "電車"),
+    ("每周", "毎週"),
+    ("上周", "先週"),
+    ("下周", "来週"),
+    ("本周", "今週"),
+    ("今周", "今週"),
+    ("时间", "時間"),
+    ("决定", "決定"),
+    ("换乘", "乗換"),
+)
+
+_JP_SHINJITAI_TRANS = str.maketrans({
+    "览": "覧", "馆": "館", "术": "術", "电": "電", "车": "車", "图": "図", "书": "書",
+    "习": "習", "语": "語", "时": "時", "间": "間", "钟": "鐘", "买": "買", "卖": "売",
+    "听": "聴", "说": "説", "话": "話", "读": "読", "请": "請", "谢": "謝", "对": "対",
+    "关": "関", "进": "進", "开": "開", "问": "問", "门": "門", "飞": "飛", "饭": "飯",
+    "鱼": "魚", "鸟": "鳥", "马": "馬", "长": "長", "红": "紅", "蓝": "藍", "绿": "緑",
+    "气": "気", "风": "風", "阳": "陽", "脑": "脳", "网": "網", "软": "軟", "经": "経",
+    "济": "済", "资": "資", "历": "歴", "练": "練", "试": "試", "错": "錯", "题": "題",
+    "选": "選", "补": "補", "译": "訳", "词": "詞", "义": "義", "让": "譲", "给": "給",
+    "个": "個", "东": "東", "业": "業", "两": "両", "严": "厳", "临": "臨", "举": "挙",
+    "乐": "楽", "产": "産", "亲": "親", "亿": "億", "仅": "僅", "价": "価", "伟": "偉",
+    "华": "華", "单": "単", "卫": "衛", "厅": "庁", "压": "圧", "县": "県", "发": "発",
+    "变": "変", "员": "員", "响": "響", "园": "園", "围": "囲", "团": "団", "圆": "円",
+    "场": "場", "坏": "壊", "块": "塊", "坚": "堅", "报": "報", "扩": "拡", "扫": "掃",
+    "护": "護", "拥": "擁", "择": "択", "挂": "掛", "换": "換", "损": "損", "摇": "揺",
+    "摄": "撮", "无": "無", "显": "顕", "晓": "暁", "暂": "暫", "杀": "殺", "杂": "雑",
+    "权": "権", "极": "極", "构": "構", "标": "標", "树": "樹", "样": "様", "档": "檔",
+    "桥": "橋", "梦": "夢", "检": "検", "欢": "歓", "岁": "歳", "归": "帰", "毕": "畢",
+    "汉": "漢", "汤": "湯", "泽": "沢", "洁": "潔", "测": "測", "浓": "濃", "涂": "塗",
+    "涌": "湧", "润": "潤", "涨": "漲", "渐": "漸", "游": "遊", "满": "満", "灭": "滅",
+    "灵": "霊", "灾": "災", "烟": "煙", "烦": "煩", "烧": "焼", "热": "熱", "爱": "愛",
+    "现": "現", "环": "環", "疗": "療", "监": "監", "矿": "鉱", "码": "碼", "确": "確",
+    "离": "離", "种": "種", "积": "積", "稳": "穏", "穷": "窮", "竞": "競", "笔": "筆",
+    "筑": "築", "签": "簽", "简": "簡", "篮": "籃", "类": "類", "粮": "糧", "紧": "緊",
+    "约": "約", "级": "級", "纪": "紀", "纯": "純", "纲": "綱", "纳": "納", "纵": "縦",
+    "纷": "紛", "纸": "紙", "线": "線", "组": "組", "细": "細", "织": "織", "终": "終",
+    "结": "結", "绕": "繞", "绘": "絵", "绝": "絶", "统": "統", "继": "継", "绩": "績",
+    "绪": "緒", "续": "続", "维": "維", "综": "総", "缓": "緩", "编": "編", "缘": "縁",
+    "缩": "縮", "罗": "羅", "罚": "罰", "罢": "罷", "职": "職", "联": "連", "聪": "聡",
+    "肃": "粛", "肠": "腸", "肤": "膚", "胜": "勝", "脉": "脈", "脏": "臓", "脸": "顔",
+    "舰": "艦", "艰": "艱", "艺": "芸", "节": "節", "范": "範", "荣": "栄", "药": "薬",
+    "获": "獲", "营": "営", "藏": "蔵", "虑": "慮", "见": "見", "观": "観", "规": "規",
+    "视": "視", "觉": "覚", "计": "計", "订": "訂", "认": "認", "讨": "討", "训": "訓",
+    "议": "議", "讯": "訊", "记": "記", "讲": "講", "许": "許", "论": "論", "设": "設",
+    "访": "訪", "证": "証", "评": "評", "识": "識", "诉": "訴", "诊": "診", "诗": "詩",
+    "诚": "誠", "诞": "誕", "该": "該", "详": "詳", "误": "誤", "诱": "誘", "课": "課",
+    "谁": "誰", "调": "調", "谅": "諒", "谈": "談", "谋": "謀", "谜": "謎", "谨": "謹",
+    "谱": "譜", "贝": "貝", "负": "負", "贡": "貢", "财": "財", "责": "責", "贤": "賢",
+    "败": "敗", "账": "帳", "货": "貨", "质": "質", "贫": "貧", "购": "購", "贵": "貴",
+    "贷": "貸", "贸": "貿", "费": "費", "贺": "賀", "赏": "賞", "赐": "賜", "赔": "賠",
+    "赖": "頼", "赛": "賽", "赞": "賛", "赠": "贈", "趋": "趨", "跃": "躍", "轨": "軌",
+    "转": "転", "轮": "輪", "轻": "軽", "载": "載", "较": "較", "辅": "輔", "辆": "両",
+    "辈": "輩", "辉": "輝", "输": "輸", "边": "辺", "达": "達", "迁": "遷", "过": "過",
+    "迈": "邁", "运": "運", "还": "還", "远": "遠", "违": "違", "连": "連", "迟": "遅",
+    "迹": "跡", "适": "適", "逊": "遜", "递": "逓", "遗": "遺", "邮": "郵", "邻": "隣",
+    "释": "釈", "鉴": "鑑", "针": "針", "钢": "鋼", "铁": "鉄", "铜": "銅", "银": "銀",
+    "锁": "鎖", "锅": "鍋", "锋": "鋒", "锐": "鋭", "键": "鍵", "镜": "鏡", "闪": "閃",
+    "闭": "閉", "闲": "閑", "闻": "聞", "阁": "閣", "阅": "閲", "队": "隊", "阴": "陰",
+    "阵": "陣", "阶": "階", "际": "際", "陆": "陸", "陈": "陳", "险": "険", "隐": "隠",
+    "难": "難", "雾": "霧", "页": "頁", "顶": "頂", "项": "項", "顺": "順", "须": "須",
+    "顾": "顧", "顿": "頓", "颁": "頒", "预": "予", "领": "領", "颇": "頗", "频": "頻",
+    "颗": "顆", "颜": "顔", "额": "額", "饥": "飢", "饮": "飲", "饰": "飾", "饱": "飽",
+    "饼": "餅", "饿": "餓", "驱": "駆", "驻": "駐", "驾": "駕", "验": "験", "骑": "騎",
+    "骗": "騙", "鲜": "鮮", "鸡": "鶏", "鸣": "鳴", "盐": "塩", "齐": "斉", "齿": "歯",
+    "龄": "齢", "龙": "竜", "龟": "亀",
+})
+
+
+def _normalize_jp_shinjitai(text: str) -> str:
+    """Convert unambiguous Simplified-Chinese-only characters/compounds into Japanese Shinjitai."""
+    out = str(text or "")
+    if not out:
+        return out
+    for sc, jp in _JP_SHINJITAI_COMPOUNDS:
+        if sc in out:
+            out = out.replace(sc, jp)
+    return out.translate(_JP_SHINJITAI_TRANS)
 
 
 def _normalize_jp_prompt_key(text: str) -> str:
@@ -1540,7 +1624,7 @@ def _normalize_jp_quick_response(
     def _clean(entry: Any, *, check_blocked: bool) -> dict[str, Any] | None:
         if not isinstance(entry, dict):
             return None
-        prompt_jp = str(entry.get("prompt_jp", "")).strip()
+        prompt_jp = _normalize_jp_shinjitai(str(entry.get("prompt_jp", "")).strip())
         if not prompt_jp or _ASCII_WORD2_RE.search(prompt_jp) or not _TWO_KANA_RE.search(prompt_jp):
             return None
         if prompt_jp in seen_prompts or (check_blocked and prompt_jp in blocked):
@@ -1550,7 +1634,7 @@ def _normalize_jp_quick_response(
         opts_raw = entry.get("options")
         if not isinstance(opts_raw, list) or len(opts_raw) != 3:
             return None
-        opts = [str(o).strip() for o in opts_raw if str(o).strip()]
+        opts = [_normalize_jp_shinjitai(str(o).strip()) for o in opts_raw if str(o).strip()]
         if len(opts) != 3 or len(set(opts)) != 3:
             return None
         if any(_ASCII_WORD2_RE.search(o) for o in opts):
@@ -1624,13 +1708,13 @@ def _normalize_jp_vocab(
         kind = str(entry.get("kind", "")).strip()
         if kind not in ("kanji_reading", "context_vocab"):
             return None
-        sent = str(entry.get("sentence_jp", "")).strip()
+        sent = _normalize_jp_shinjitai(str(entry.get("sentence_jp", "")).strip())
         if not sent or _ASCII_WORD2_RE.search(sent):
             return None
         opts_raw = entry.get("options")
         if not isinstance(opts_raw, list) or len(opts_raw) != 4:
             return None
-        opts = [str(o).strip() for o in opts_raw if str(o).strip()]
+        opts = [_normalize_jp_shinjitai(str(o).strip()) for o in opts_raw if str(o).strip()]
         if len(opts) != 4 or len(set(opts)) != 4:
             return None
         try:
@@ -1640,7 +1724,7 @@ def _normalize_jp_vocab(
         if ans_idx not in (0, 1, 2, 3):
             return None
         if kind == "kanji_reading":
-            target = str(entry.get("target_word", "")).strip()
+            target = _normalize_jp_shinjitai(str(entry.get("target_word", "")).strip())
             if not target or not _KANJI_CHAR_RE.search(target) or target not in sent:
                 return None
             if "<ruby" in sent.lower() or not all(_PURE_KANA_OPT_RE.match(o) for o in opts):
@@ -1720,8 +1804,8 @@ def _normalize_jp_reading(
     def _clean(entry: Any) -> dict[str, Any] | None:
         if not isinstance(entry, dict):
             return None
-        title = str(entry.get("title", "")).strip()
-        body_jp = str(entry.get("body_jp", "")).strip()
+        title = _normalize_jp_shinjitai(str(entry.get("title", "")).strip())
+        body_jp = _normalize_jp_shinjitai(str(entry.get("body_jp", "")).strip())
         if not title or not body_jp or len(body_jp) < 35 or len(body_jp) > 360:
             return None
         if len(re.findall(r"[A-Za-z]{4,}", body_jp)) > 4:
@@ -1735,8 +1819,8 @@ def _normalize_jp_reading(
             for row in entry["info_rows"][:6]:
                 if not isinstance(row, dict):
                     continue
-                lbl = str(row.get("label", "")).strip()
-                val = str(row.get("value", "")).strip()
+                lbl = _normalize_jp_shinjitai(str(row.get("label", "")).strip())
+                val = _normalize_jp_shinjitai(str(row.get("value", "")).strip())
                 if not lbl or not val:
                     continue
                 info_rows.append(
@@ -1752,11 +1836,11 @@ def _normalize_jp_reading(
             for q in qs_raw[:2]:
                 if not isinstance(q, dict):
                     continue
-                qt = str(q.get("question", "")).strip()
+                qt = _normalize_jp_shinjitai(str(q.get("question", "")).strip())
                 opts_raw = q.get("options")
                 if not qt or not isinstance(opts_raw, list) or len(opts_raw) != 4:
                     continue
-                opts = [str(o).strip() for o in opts_raw if str(o).strip()]
+                opts = [_normalize_jp_shinjitai(str(o).strip()) for o in opts_raw if str(o).strip()]
                 if len(opts) != 4 or len(set(opts)) != 4:
                     continue
                 try:
@@ -1770,7 +1854,7 @@ def _normalize_jp_reading(
                         "question": qt,
                         "options": opts,
                         "answer_index": ai,
-                        "evidence_quote": str(q.get("evidence_quote", "")).strip(),
+                        "evidence_quote": _normalize_jp_shinjitai(str(q.get("evidence_quote", "")).strip()),
                         "explanation_cn": str(q.get("explanation_cn", "")).strip(),
                     }
                 )
@@ -4141,7 +4225,7 @@ def _build_jp_repair_prompt(
     return (
         f"You are repairing ONLY missing/duplicate Japanese drill slots for {run_date} ({japanese_level}, {plan['label']}).\n"
         f"Active Scene: {daily_theme['label']} ({daily_theme['focus']})\n"
-        f"Grammar Scope: {plan['prompt_rule']} Avoid N3/N2.\n"
+        f"Grammar Scope: {plan['prompt_rule']} Avoid N3/N2. Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週) — NEVER Simplified Chinese characters in Japanese fields.\n"
         f"{cooldown_line}"
         f"{blocked_line}"
         "ALL returned sentences MUST be completely different from each other AND from these avoided sentences:\n"
@@ -4167,8 +4251,8 @@ def _extract_valid_jp_translations(
         if not isinstance(item, dict):
             continue
         cn_prompt = str(item.get("cn_prompt", "")).strip()
-        polite_jp = str(item.get("polite_jp", "")).strip()
-        casual_jp = str(item.get("casual_jp", polite_jp)).strip()
+        polite_jp = _normalize_jp_shinjitai(str(item.get("polite_jp", "")).strip())
+        casual_jp = _normalize_jp_shinjitai(str(item.get("casual_jp", polite_jp)).strip())
         if not cn_prompt or not polite_jp:
             blocked += 1
             continue
@@ -4228,13 +4312,13 @@ def _extract_valid_jp_builders(
         if not isinstance(entry, dict):
             continue
         cn_prompt = str(entry.get("cn_prompt") or entry.get("prompt_cn") or "").strip()
-        prefix_jp = str(entry.get("prefix_jp", "")).strip()
-        suffix_jp = str(entry.get("suffix_jp", "")).strip()
+        prefix_jp = _normalize_jp_shinjitai(str(entry.get("prefix_jp", "")).strip())
+        suffix_jp = _normalize_jp_shinjitai(str(entry.get("suffix_jp", "")).strip())
         chunks_raw = entry.get("chunks")
         if not cn_prompt or not isinstance(chunks_raw, list):
             blocked += 1
             continue
-        chunks = [str(c).strip() for c in chunks_raw if str(c).strip()]
+        chunks = [_normalize_jp_shinjitai(str(c).strip()) for c in chunks_raw if str(c).strip()]
         # Authentic JLPT 文の組み立て: EXACTLY 4 fine-grained short blocks (1-6 chars; <=7 single katakana).
         if len(chunks) != 4 or not all(_is_valid_jlpt_chunk(c) for c in chunks):
             blocked += 1
@@ -4322,7 +4406,7 @@ def _extract_valid_jp_clozes(
         if not isinstance(entry, dict):
             continue
         cn_prompt = str(entry.get("cn_prompt", "")).strip()
-        template_jp = str(entry.get("template_jp", "")).strip()
+        template_jp = _normalize_jp_shinjitai(str(entry.get("template_jp", "")).strip())
         blanks_raw = entry.get("blanks")
         slot_count = template_jp.count("___")
         if (
@@ -4445,7 +4529,7 @@ def _normalize_japanese_pack(
         for idx, line in enumerate(dlg_raw["lines"][:5]):
             if not isinstance(line, dict):
                 continue
-            jp_plain = str(line.get("jp_plain", "")).strip()
+            jp_plain = _normalize_jp_shinjitai(str(line.get("jp_plain", "")).strip())
             cn = str(line.get("cn", "")).strip()
             if not jp_plain or not cn:
                 continue
@@ -4465,13 +4549,20 @@ def _normalize_japanese_pack(
         if len(lines_out) >= 2:
             raw_dlg_questions = dlg_raw.get("questions")
             has_raw_dlg_questions = isinstance(raw_dlg_questions, list) and len(raw_dlg_questions) > 0
-            normalized_dlg_questions = _normalize_quiz_list(
-                raw_dlg_questions,
-                fb_dlg["questions"],
-                2,
-                shuffle=True,
-                seed=f"{run_date or fallback.get('date', '')}-jp-dlg",
-            )
+            normalized_dlg_questions = [
+                {
+                    **q,
+                    "question": _normalize_jp_shinjitai(str(q.get("question", ""))),
+                    "options": [_normalize_jp_shinjitai(str(o)) for o in (q.get("options") or [])],
+                }
+                for q in _normalize_quiz_list(
+                    raw_dlg_questions,
+                    fb_dlg["questions"],
+                    2,
+                    shuffle=True,
+                    seed=f"{run_date or fallback.get('date', '')}-jp-dlg",
+                )
+            ]
             if has_raw_dlg_questions and _jp_dialogue_uses_unspoken_name(
                 lines_out, normalized_dlg_questions
             ):
@@ -4484,13 +4575,13 @@ def _normalize_japanese_pack(
                     if isinstance(p, dict) and str(p.get("particle", "")).strip():
                         particles_out.append(
                             {
-                                "particle": str(p["particle"]).strip(),
+                                "particle": _normalize_jp_shinjitai(str(p["particle"]).strip()),
                                 "role_cn": str(p.get("role_cn", "")).strip(),
-                                "example": str(p.get("example", "")).strip(),
+                                "example": _normalize_jp_shinjitai(str(p.get("example", "")).strip()),
                             }
                         )
                 jp_dialogue = {
-                    "title": str(dlg_raw.get("title", fb_dlg["title"])).strip() or fb_dlg["title"],
+                    "title": _normalize_jp_shinjitai(str(dlg_raw.get("title", fb_dlg["title"])).strip()) or fb_dlg["title"],
                     "scene_cn": str(dlg_raw.get("scene_cn", fb_dlg["scene_cn"])).strip()
                     or fb_dlg["scene_cn"],
                     "level": str(dlg_raw.get("level", japanese_level)).strip() or japanese_level,
@@ -4509,9 +4600,9 @@ def _normalize_japanese_pack(
             if not isinstance(p, dict):
                 continue
             pair_type = "长音" if "长" in str(p.get("pair_type", "")) else "促音"
-            t_word = str(p.get("target_word", "")).strip()
+            t_word = _normalize_jp_shinjitai(str(p.get("target_word", "")).strip())
             t_kana = str(p.get("target_kana", "")).strip()
-            d_word = str(p.get("distractor_word", "")).strip()
+            d_word = _normalize_jp_shinjitai(str(p.get("distractor_word", "")).strip())
             d_kana = str(p.get("distractor_kana", "")).strip()
             key = _phonetic_pair_key(t_kana, d_kana)
             if (
@@ -4532,7 +4623,7 @@ def _normalize_japanese_pack(
                     "distractor_word": d_word,
                     "distractor_kana": d_kana,
                     "distractor_meaning": str(p.get("distractor_meaning", "")).strip(),
-                    "sample_sentence": str(p.get("sample_sentence", t_word)).strip(),
+                    "sample_sentence": _normalize_jp_shinjitai(str(p.get("sample_sentence", t_word)).strip()),
                     "sample_cn": str(p.get("sample_cn", "")).strip(),
                     "tip_cn": str(p.get("tip_cn", "")).strip(),
                 }
@@ -5656,6 +5747,7 @@ def _build_japanese_prompt(
         f"   - jp_particle_cloze targets (3): {cl_g}\n"
         f"{cooldown_block}"
         f"Grammar Scope Constraint: {stage['prompt_rule']}\n"
+        "Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週, 決定) in ALL Japanese text fields — NEVER Simplified Chinese characters.\n"
         "Center each section on its own assigned scene above with varied everyday verbs/nouns. "
         "DO NOT default to overused clichés (going to the library, drinking coffee, studying Japanese, eating ramen) "
         "unless that item's assigned scene explicitly calls for them.\n"
@@ -5702,6 +5794,7 @@ def _build_japanese_vr_prompt(
         f"Date: {run_date}\n"
         f"Active Stage: {stage['label']} ({stage['stage_key']})\n"
         f"Grammar/Vocab Scope: {stage['prompt_rule']}\n"
+        "Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週, 決定) in ALL Japanese fields — NEVER Simplified Chinese characters.\n"
         "Return a single JSON object with EXACTLY two top-level keys: jp_vocab and jp_reading.\n"
         "1. jp_vocab: array of 4 items:\n"
         "   - Items 0 and 1 MUST have kind='kanji_reading': {kind, sentence_jp (NO <ruby> tags!), target_word (verbatim kanji word inside sentence_jp), options (4 pure hiragana strings testing authentic JLPT traps: long/short vowel, dakuten, or on/kun reading), answer_index (0-3), explanation_cn}.\n"

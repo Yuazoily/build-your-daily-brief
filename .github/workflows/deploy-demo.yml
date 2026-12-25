@@ -1,0 +1,64 @@
+name: Deploy Interactive Demo
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "digest_app/**"
+      - "docs/wizard/**"
+      - "scripts/build_demo.py"
+      - "config.json"
+      - ".github/workflows/deploy-demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Japanese drill audio
+        uses: actions/cache@v4
+        with:
+          path: data/jp_drill_audio_cache
+          key: jp-drill-audio-v1-${{ hashFiles('digest_app/audio_gen.py') }}
+          restore-keys: |
+            jp-drill-audio-v1-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Build static interactive demo & wizard
+        run: python scripts/build_demo.py --output dist_pages
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist_pages
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
