@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
+
+function loadAppBundle() {
+  const dirUrl = new URL("../digest_app/web_assets/modules/", import.meta.url);
+  const files = readdirSync(dirUrl).filter((f) => f.endsWith(".js")).sort();
+  assert.ok(files.length >= 7, `Expected >=7 frontend modules, found ${files.length}`);
+  const body = files.map((f) => readFileSync(new URL(f, dirUrl), "utf8")).join("\n");
+  return `(() => {\n"use strict";\n${body}\n})();\n`;
+}
 
 import {
   mergeDailyProgress,
@@ -299,7 +307,7 @@ test("computeEnInputProgress: guards listening_blanks === [], undefined, and nul
 });
 
 test("app.js quiz gate audio-ended hint is non-blocking and updates hint on audio ended", () => {
-  const js = readFileSync("digest_app/web_assets/app.js", "utf8");
+  const js = loadAppBundle();
   assert.ok(js.includes("toefl-audio-done-hint"));
   assert.ok(js.includes('dataset.audioCompleted = "true"'));
   assert.ok(!js.includes("gate.disabled = true"));
@@ -308,6 +316,12 @@ test("app.js quiz gate audio-ended hint is non-blocking and updates hint on audi
   assert.ok(js.includes("tasksCacheByDate"));
   assert.ok(js.includes("createDocumentFragment"));
   assert.ok(js.includes("include_archived=1"));
+});
+
+test("concatenated web_assets/modules/*.js IIFE bundle passes vm.Script syntax check", () => {
+  const bundle = loadAppBundle();
+  assert.ok(bundle.startsWith('(() => {\n"use strict";\n'));
+  assert.doesNotThrow(() => new vm.Script(bundle, { filename: "app.bundle.js" }));
 });
 
 test("functions/api/sync GET paginates archived review_cards (30 cap) and returns full list on include_archived=1", async () => {
@@ -1288,7 +1302,7 @@ test("mergeDailyProgress(tasks) clears stale _reset_at after a newer completion"
 });
 
 test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefixes and handles check -> uncheck -> auto-complete + out-of-order sync", async () => {
-  const appSrc = readFileSync(new URL("../digest_app/web_assets/app.js", import.meta.url), "utf8");
+  const appSrc = loadAppBundle();
   const nextPriority = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "en_vocab", "jp_vocab"];
 
   function makeEl(tag, attrs = {}) {

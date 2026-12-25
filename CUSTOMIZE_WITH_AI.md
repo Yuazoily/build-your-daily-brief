@@ -10,16 +10,16 @@
 | :--- | :--- |
 | `config.json` | News categories & RSS `sources`, `learning` settings (`japanese_level`, `japanese_week`, `ai_provider`, `deepseek_model`, `ai_model`), `cloudflare_pages.project_name`, `live_site_url` |
 | `digest_app/config.py` | Loads `config.json` with optional env overrides (`CLOUDFLARE_PAGES_PROJECT`, `LIVE_SITE_URL`) |
-| `digest_app/ai_study.py` | Daily prompt builders, 2D orthogonal rotation matrices, 30-day cooldown words, 1-shot targeted repair, balanced MCQ shuffling, single-pass explanation letter remapping (quote-protected), verbatim evidence validation |
-| `digest_app/fallback_banks.py` | Verified static fallback banks for offline/degraded resilience + JP verb/adj drill banks |
+| `digest_app/study/` (`common.py`, `english.py`, `japanese.py`, `orchestrator.py`) + `digest_app/ai_study.py` | Daily prompt builders, 2D orthogonal rotation matrices, 30-day cooldown words, 1-shot targeted repair, balanced MCQ shuffling, single-pass explanation letter remapping (quote-protected), verbatim evidence validation (`ai_study.py` is a thin re-export facade) |
+| `digest_app/banks/` (`en_banks.py`, `jp_banks.py`) + `digest_app/fallback_banks.py` | Verified static fallback banks for offline/degraded resilience + JP verb/adj drill banks (`fallback_banks.py` is a thin re-export facade) |
 | `digest_app/audio_gen.py` | `edge-tts` synthesis (concurrency capped `<=3`, retries, backup voice, MP3 stitching, persistent drill audio cache) |
 | `digest_app/collector.py` | RSS/Atom fetching, keyword filtering, category classification |
 | `digest_app/translation.py` | Cross-category dedupe, bilingual news curation, takeaways, `why_it_matters`, `key_terms` |
 | `digest_app/learning.py` | External listening/reading feed harvesting, weak-profile fetching (`SITE_ACCESS_TOKEN` optional Bearer) |
 | `digest_app/storage.py` | Local SQLite state, `daily_snapshots`, retention pruning |
 | `digest_app/service.py` | Main pipeline orchestration, parallel stages, `--reuse-today` snapshot & recursive audio cache reuse (SHA-256 config signature) |
-| `digest_app/local_site.py` | Zero-build static HTML assembler, content-hashed `site/assets/*`, `_headers` strict CSP, `manifest.json` |
-| `digest_app/web_assets/app.js` | Native ES6 frontend (reading `#daily-brief-config` JSON tag + `window.__JP_BANKS__`) |
+| `digest_app/render/` (`helpers.py`, `today_review.py`, `english_panel.py`, `japanese_panel.py`, `news_market.py`) + `digest_app/local_site.py` | Zero-build static HTML section renderers (`render/`) & site assembler (`local_site.py`), content-hashed `site/assets/*`, `_headers` strict CSP, `manifest.json` |
+| `digest_app/web_assets/modules/` (`00_boot_nav.js`..`60_news_init.js`) | Native ES6 frontend modules concatenated at build time into one strict IIFE (`app.<hash>.js`), reading `#daily-brief-config` JSON tag + `window.__JP_BANKS__` |
 | `digest_app/web_assets/style.css` | Minimal neutral design tokens, sticky desktop topbar, mobile fixed bottom nav |
 | `digest_app/llm_client.py` | DeepSeek & Gemini JSON API clients (explicitly skips `thought: true` reasoning parts) |
 | `digest_app/deploy.py` | Wrangler/npx Cloudflare Pages deploy helper |
@@ -32,6 +32,7 @@
 | `schema.sql` | Cloudflare D1 schema + composite indexes |
 | `scripts/build_demo.py` | Pure-static GitHub Pages interactive demo bundle builder (`asset_base="./"`, `demo_mode=True`) |
 | `scripts/check_template_hygiene.py` | Automated secret, `wrangler.toml`, `node:*` import, CSP, and placeholder config gate |
+| `tests/e2e/` (`run_e2e.py`, `test_e2e_playwright.py`) | Playwright real-browser 3-viewport E2E suite & `--update-screenshots` demo screenshot generator |
 | `docs/wizard/` | Zero-build Visual Configurator (`wizard_core.js`, `index.html`, `wizard.css`, `wizard.js`) |
 | `.github/workflows/ci.yml` | Push/PR CI running Python/Node tests, syntax checks, hygiene gate, and demo smoke build |
 | `.github/workflows/deploy-demo.yml` | GitHub Pages deployment workflow for the interactive demo and visual configurator |
@@ -46,19 +47,19 @@
 | User Persona | Keep / Adjust | Remove / Simplify Cleanly |
 | :--- | :--- | :--- |
 | **Dual-Language Exam Prep** (default) | All 5 tabs (`Today`, `Review`, primary EN, secondary JP, `News`); tune `japanese_level` / `japanese_week` and exam prompts | Adjust persona labels & RSS topics only |
-| **Single-Language Exam Prep** (e.g. IELTS / Kaoyan / CET-6) | Primary track + `Review` + `Today` + `News`; align `grade.js` rubric & `fallback_banks.py` | Hide secondary language tab/nav & drop its keys from `DAILY_TASKS` denominator and `service.py` AI/audio steps so check-in still reaches 100% |
-| **Commuter Tech Briefing** (10–15 min) | Short listening + short reading + `News` takeaways + `key_terms`; keep `edge-tts` audio light | Disable essay/speaking/builder cards & drop removed items from `DAILY_TASKS` / `app.js` check-in calculations |
+| **Single-Language Exam Prep** (e.g. IELTS / Kaoyan / CET-6) | Primary track + `Review` + `Today` + `News`; align `grade.js` rubric & `digest_app/banks/` | Hide secondary language tab/nav & drop its keys from `DAILY_TASKS` denominator and `service.py` AI/audio steps so check-in still reaches 100% |
+| **Commuter Tech Briefing** (10–15 min) | Short listening + short reading + `News` takeaways + `key_terms`; keep `edge-tts` audio light | Disable essay/speaking/builder cards & drop removed items from `DAILY_TASKS` / `digest_app/web_assets/modules/20_today_review.js` check-in calculations |
 | **Japanese Self-Learner** (JLPT N5–N4, plus light N3 preview) | Keep the Japanese track (adjust `japanese_level` / `japanese_week`), furigana anti-spoiler rules, and CJK line-breaking | Optionally disable English or narrow to quick daily drills and drop removed keys from `DAILY_TASKS` |
-| **News-Only Digest** (zero quizzes) | Keep `collector.py`, `translation.py`, `market.py` (optional), `News` tab, bookmarks/read filter, and `local_site.py` | Remove study/review tabs, skip `ai_study.py` & `audio_gen.py` calls in `service.py`, set `Today` as `News` takeaways landing view |
+| **News-Only Digest** (zero quizzes) | Keep `collector.py`, `translation.py`, `market.py` (optional), `News` tab, bookmarks/read filter, and `digest_app/render/` (`local_site.py`) | Remove study/review tabs, skip `digest_app/study/` & `audio_gen.py` calls in `service.py`, set `Today` as `News` takeaways landing view |
 
 ### A. Change Target Exam, Level, or Language Scope
 - **Tested scope warning**: All built-in prompts, anti-hallucination validators, fallback banks, and audio flows are battle-tested only for **English + Japanese (JLPT N5–N4, plus light N3 preview)**. If a user explicitly asks for another language (e.g., an untested third language), **warn them upfront** that it has not been pedagogically validated and will be an experimental adaptation.
 - Update learner persona, rubric targets, and prompt templates **in place** in:
-  - `digest_app/ai_study.py` (listening, reading, builder, writing, secondary language prompts & rotation targets)
-  - `digest_app/fallback_banks.py` (keep fallback banks aligned with the new exam/language; verify unique cloze answers & short chunk lengths)
+  - `digest_app/study/` (`english.py`, `japanese.py`, `orchestrator.py` — listening, reading, builder, writing, secondary language prompts & rotation targets)
+  - `digest_app/banks/` (`en_banks.py`, `jp_banks.py` — keep fallback banks aligned with the new exam/language; verify unique cloze answers & short chunk lengths)
   - `functions/api/grade.js` (update rubric system prompt & score framing to match the new exam while preserving anti-inflation caps and bug filtering)
   - `functions/api/pronunciation.js` (if keeping speaking; update interviewer prompt)
-  - `digest_app/local_site.py` (`DAILY_TASKS` display labels — keep internal task keys stable unless migrating D1/localStorage) & `digest_app/web_assets/app.js` (`TASK_META` labels)
+  - `digest_app/render/today_review.py` (`DAILY_TASKS` display labels — keep internal task keys stable unless migrating D1/localStorage) & `digest_app/web_assets/modules/20_today_review.js` (`NEXT_ACTION_META` labels)
 - If the user wants **single-language** or **news-only**, hide/omit the unwanted track cleanly from nav, daily check-in denominator, and `service.py` generation rather than leaving broken empty tabs.
 
 ### B. Swap News Categories & Free RSS Feeds
@@ -66,7 +67,7 @@
 2. **Verify every new RSS URL** with a quick Python fetch returning HTTP `200` and valid RSS/Atom XML with fresh entries before committing.
 3. Update category constants & fallback labels in sync:
    - `digest_app/collector.py` (keyword classification rules)
-   - `digest_app/local_site.py` (`CATEGORY_ORDER`, `CATEGORY_LABELS`)
+   - `digest_app/render/helpers.py` (`CATEGORY_ORDER`, `CATEGORY_LABELS`)
    - `digest_app/translation.py` (editor persona, allowed category names, default fallback category)
    - `digest_app/storage.py` (`latest_articles` SQL ordering if category names changed)
 
@@ -108,7 +109,7 @@
    - Keep conflict-safe merge (`reset_at`, bookmark tombstones, payload caps, background `>45d` ephemeral pruning).
    - **Origin allowlist**: configure cross-origin browser origins via `env.ALLOWED_ORIGINS` (comma-separated); never hardcode personal domains.
    - **NEVER create `wrangler.toml`** in the repository (prevents overwriting Dashboard D1/secret bindings).
-   - Note on `SITE_ACCESS_TOKEN`: `digest_app/web_assets/app.js` does not attach Bearer auth headers by default; advise users to use **Cloudflare Access** for private site protection unless you also add frontend token-header UI.
+   - Note on `SITE_ACCESS_TOKEN`: `digest_app/web_assets/modules/10_cloud_sync.js` does not attach Bearer auth headers by default; advise users to use **Cloudflare Access** for private site protection unless you also add frontend token-header UI.
 
 ---
 
@@ -120,15 +121,17 @@ Before reporting completion to the user, run ALL checks below:
 # 1. Python test suite (fail on SyntaxWarning)
 python -W error::SyntaxWarning -m unittest discover -s tests
 
-# 2. JS syntax check on frontend & all edge functions
-node --check digest_app/web_assets/app.js
+# 2. JS syntax check on frontend modules, concatenated bundle, & all edge functions
+Get-ChildItem digest_app/web_assets/modules/*.js | ForEach-Object { node --check $_.FullName }
+python -c "from digest_app.render.helpers import load_app_script; import subprocess, sys; sys.exit(subprocess.run(['node', '--check'], input=load_app_script(), text=True, encoding='utf-8').returncode)"
 Get-ChildItem functions -Recurse -Filter *.js | ForEach-Object { node --check $_.FullName }
 
 # 3. Verify zero node:* imports in functions/
 Select-String -Path (Get-ChildItem functions -Recurse -Filter *.js).FullName -Pattern 'node:'
 
-# 4. Node unit tests
-node --test tests/test_sync_merge.mjs tests/test_security_and_pronunciation.mjs
+# 4. Node unit tests & template hygiene check
+node --test tests/test_sync_merge.mjs tests/test_security_and_pronunciation.mjs tests/test_wizard.mjs
+python scripts/check_template_hygiene.py
 ```
 
 Also scan the repo to verify **zero leaked secrets, real API keys, `.env` files, or `wrangler.toml`**.

@@ -37,7 +37,12 @@ jobs:
 
       - name: Syntax-check frontend, edge functions, and wizard
         run: |
-          node --check digest_app/web_assets/app.js
+          for f in digest_app/web_assets/modules/*.js; do
+            node --check "$f"
+          done
+          python -c "from digest_app.render.helpers import load_app_script; open('/tmp/app_bundle.js', 'w', encoding='utf-8').write(load_app_script())"
+          node --check /tmp/app_bundle.js
+          node -e "const fs = require('fs'), vm = require('vm'); new vm.Script(fs.readFileSync('/tmp/app_bundle.js', 'utf8'), { filename: 'app_bundle.js' });"
           node --check docs/wizard/wizard_core.js
           node --check docs/wizard/wizard.js
           find functions -type f -name '*.js' -print0 | xargs -0 -n1 node --check

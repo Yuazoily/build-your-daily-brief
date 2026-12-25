@@ -1,0 +1,776 @@
+"""Playwright E2E tests & screenshot capture across desktop, nav boundary, and mobile."""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import importlib.util
+import json
+import os
+import shutil
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterator
+
+DEFAULT_CHROME_PATHS = (
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+)
+
+VIEWPORTS: tuple[tuple[str, int, int], ...] = (
+    ("desktop", 1440, 900),
+    ("nav_boundary", 769, 900),
+    ("mobile", 390, 844),
+)
+
+DEMO_DATE = "2026-12-25"
+
+
+def find_chrome_executable() -> str | None:
+    env_path = os.environ.get("CHROME_EXECUTABLE_PATH", "").strip()
+    if env_path:
+        return env_path if Path(env_path).is_file() else None
+    for candidate in DEFAULT_CHROME_PATHS:
+        if Path(candidate).is_file():
+            return candidate
+    for binary in ("google-chrome", "chromium", "chromium-browser", "chrome"):
+        found = shutil.which(binary)
+        if found:
+            return found
+    return None
+
+
+def _playwright_available() -> bool:
+    return importlib.util.find_spec("playwright.sync_api") is not None
+
+
+def _e2e_prereqs_ready() -> bool:
+    return _playwright_available() and find_chrome_executable() is not None
+
+
+def _resolve_repo_root() -> Path:
+    env_root = os.environ.get("DAILY_BRIEF_E2E_ROOT", "").strip()
+    if env_root:
+        return Path(env_root).resolve()
+    return Path(__file__).resolve().parents[2]
+
+
+def _sanitized_demo_articles(run_date: str) -> list[dict[str, Any]]:
+    published = f"{run_date}T06:30:00+08:00"
+    specs = [
+        (
+            "AI与工程",
+            "Hacker News Frontpage",
+            "https://example.com/ai-1",
+            "Zero-Build Web Modules Keep Static Tools Fast",
+            "零构建原生模块让静态工具保持轻快",
+            "Plain ES modules paired with static hosting deliver predictable startup speed and straightforward maintenance.",
+            "原生脚本模块配合静态边缘托管，能够带来稳定的冷启动速度与极低的维护成本。",
+            "说明无需重型构建链路也可维护清晰的前端结构。",
+            ["zero-build · 零构建", "edge hosting · 边缘托管"],
+        ),
+        (
+            "AI与工程",
+            "IEEE Spectrum",
+            "https://example.com/ai-2",
+            "Compact Local Models Cut Daily Inference Cost",
+            "紧凑型本地模型降低日常推理成本",
+            "Quantized speech and text pipelines enable offline practice loops on standard laptops.",
+            "量化语音与文本流水线让普通笔记本也能离线完成日常练习反馈。",
+            "本地与静态演示模式有助于降低高频练习的响应延迟。",
+            ["quantization · 量化", "offline loop · 离线闭环"],
+        ),
+        (
+            "全球与经济",
+            "BBC World",
+            "https://example.com/world-1",
+            "Regional Supply Networks Focus on Resilience",
+            "区域供应链网络更加重视韧性备份",
+            "Manufacturers balance primary hubs with nearby secondary capacity to smooth logistics disruptions.",
+            "制造企业正通过主枢纽加区域备线的方式平滑物流波动。",
+            "区域再平衡会影响科技硬件供应节奏与汇率预期。",
+            ["supply chain · 供应链", "resilience · 韧性"],
+        ),
+        (
+            "科学前沿",
+            "Quanta Magazine",
+            "https://example.com/sci-1",
+            "Spaced Retrieval Strengthens Long-Term Recall",
+            "间隔检索练习显著强化长期记忆提取",
+            "Delayed active recall outperforms marathon rereading across controlled memory trials.",
+            "对照记忆实验显示，带时间间隔的主动检索远胜连续被动重读。",
+            "解释了间隔复习队列在语言输出巩固中的有效性。",
+            ["spaced recall · 间隔检索", "memory · 记忆巩固"],
+        ),
+        (
+            "日本动态",
+            "ITmedia AI+",
+            "https://example.com/jp-1",
+            "日本の大学で語学とプログラミングの反復演習が拡大",
+            "日本高校扩大外语与编程的循环反馈练习",
+            "誤答分析と再テストを組み合わせた演習設計が工学部の授業で導入されている。",
+            "日本多所工学部课程引入结合错因分析与同类复测的练习机制。",
+            "提供地道日语技术阅读语境并展示教学实践趋势。",
+            ["演習 · 练习课", "誤答分析 · 错因分析"],
+        ),
+        (
+            "日本动态",
+            "Nippon.com",
+            "https://example.com/jp-2",
+            "Multilingual Campus Portals Streamline Student Services",
+            "多语言校园门户简化国际学生日常事务流程",
+            "Universities unify transit guides, registration schedules, and study calendars in mobile web apps.",
+            "多所高校将交通指引、注册日程与学习日历整合进移动端网页门户。",
+            "有助于积累校园实用日语表达并了解本地服务变化。",
+            ["campus portal · 校园门户", "schedule · 日程"],
+        ),
+    ]
+    articles: list[dict[str, Any]] = []
+    for i, (cat, src, url, en_t, zh_t, en_s, zh_s, why, terms) in enumerate(specs, start=1):
+        articles.append(
+            {
+                "id": i,
+                "url_key": f"e2e-demo-{i}",
+                "title_key": f"e2e-title-{i}",
+                "category": cat,
+                "source": src,
+                "url": url,
+                "published_at": published,
+                "title": en_t,
+                "original_title": en_t,
+                "display_title": zh_t,
+                "translated_title": zh_t,
+                "summary": en_s,
+                "original_summary": en_s,
+                "display_summary": zh_s,
+                "translated_summary": zh_s,
+                "why_it_matters": why,
+                "key_terms": terms,
+            }
+        )
+    return articles
+
+
+def _sanitized_demo_market(run_date: str) -> dict[str, Any]:
+    return {
+        "as_of": f"{run_date} 07:00 CST (E2E Demo)",
+        "macro": {
+            "usd_cny": {"label": "美元/人民币", "price": 7.2185, "change_percent": -0.14},
+            "jpy100_cny": {"label": "100日元/人民币", "price": 4.7120, "change_percent": 0.36},
+            "sp500": {"label": "标普 500", "price": 6042.50, "change_percent": 0.62},
+            "nasdaq": {"label": "纳斯达克", "price": 19845.10, "change_percent": 0.88},
+        },
+    }
+
+
+def _sanitized_demo_learning(run_date: str) -> dict[str, Any]:
+    return {
+        "date": run_date,
+        "listening_minutes": 3,
+        "reading_minutes": 12,
+        "listening": {
+            "title": "Building Listening Fluency Through Verb-Noun Chunks",
+            "source": "Daily Brief Demo Audio",
+            "level": "B2",
+            "minutes": 3,
+            "url": "https://example.com/listening-primary",
+            "media_type": "audio",
+            "has_transcript": True,
+        },
+        "listening_options": [
+            {
+                "title": "Building Listening Fluency Through Verb-Noun Chunks",
+                "source": "Daily Brief Demo Audio",
+                "level": "B2",
+                "minutes": 3,
+                "url": "https://example.com/listening-primary",
+                "media_type": "audio",
+                "has_transcript": True,
+            },
+            {
+                "title": "How spaced repetition strengthens memory",
+                "source": "TED-Ed (YouTube)",
+                "level": "B2",
+                "minutes": 5,
+                "url": "https://example.com/listening-ext-1",
+                "media_type": "video",
+            },
+        ],
+        "reading_options": [
+            {
+                "title": "How active recall turns passive reading into durable fluency",
+                "source": "The Conversation",
+                "level": "B2-C1",
+                "url": "https://example.com/reading-ext-1",
+                "summary": "A concise academic explainer on why retrieval practice beats rereading.",
+            }
+        ],
+    }
+
+
+def build_demo_bundle(repo_root: Path, output_dir: Path, demo_date: str = DEMO_DATE) -> Path:
+    """Build a static demo bundle into output_dir from repo_root."""
+    output_dir = output_dir.resolve()
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    build_demo_script = repo_root / "scripts" / "build_demo.py"
+    if build_demo_script.is_file():
+        subprocess.run(
+            [
+                sys.executable,
+                str(build_demo_script),
+                "--output",
+                str(output_dir),
+                "--date",
+                demo_date,
+                "--skip-audio",
+            ],
+            cwd=str(repo_root),
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return output_dir / "index.html"
+
+    # Fallback for repos without scripts/build_demo.py (e.g. private repo):
+    # import digest_app from repo_root in a clean sys.path slot.
+    repo_str = str(repo_root)
+    added = False
+    if repo_str not in sys.path:
+        sys.path.insert(0, repo_str)
+        added = True
+    try:
+        from digest_app.ai_study import fallback_study_pack
+        from digest_app.local_site import write_local_site
+
+        study_pack = fallback_study_pack(demo_date, japanese_level="N5-starter", japanese_week=1)
+        study_pack["source"] = "demo"
+        takeaways = [
+            "轻量级原生脚本模块继续降低静态效率工具的冷启动与维护成本。",
+            "区域供应链备份与汇率波动持续影响跨国学习与技术服务成本。",
+            "间隔检索练习结合实时反馈可显著提升语言输出记忆保持率。",
+        ]
+        index_path = write_local_site(
+            output_dir.parent,
+            output_dir.name,
+            demo_date,
+            _sanitized_demo_articles(demo_date),
+            _sanitized_demo_market(demo_date),
+            _sanitized_demo_learning(demo_date),
+            study_pack=study_pack,
+            news_takeaways=takeaways,
+            asset_base="./",
+            demo_mode=True,
+            demo_wizard_url="./wizard/",
+        )
+    finally:
+        if added and repo_str in sys.path:
+            sys.path.remove(repo_str)
+
+    wizard_src = repo_root / "docs" / "wizard"
+    if not wizard_src.is_dir():
+        sibling_wizard = repo_root.parent / "build-your-daily-brief" / "docs" / "wizard"
+        if sibling_wizard.is_dir():
+            wizard_src = sibling_wizard
+    if wizard_src.is_dir():
+        shutil.copytree(wizard_src, output_dir / "wizard")
+    return index_path
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self) -> None:
+        if self.path.split("?", 1)[0] == "/favicon.ico":
+            target = Path(self.directory) / "favicon.ico"
+            if not target.is_file():
+                self.send_response(204)
+                self.end_headers()
+                return
+        super().do_GET()
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+class _ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+@contextmanager
+def serve_directory(directory: Path, port: int = 0) -> Iterator[str]:
+    handler = functools.partial(_QuietHandler, directory=str(directory))
+    server = _ThreadingHTTPServer(("127.0.0.1", port), handler)
+    actual_port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{actual_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def capture_screenshots(
+    repo_root: Path,
+    screenshots_dir: Path,
+    *,
+    port: int = 0,
+    demo_date: str = DEMO_DATE,
+) -> list[Path]:
+    """Capture the 5 sanitized showcase PNGs into screenshots_dir."""
+    from playwright.sync_api import sync_playwright
+
+    chrome_path = find_chrome_executable()
+    if not chrome_path:
+        raise RuntimeError("Chrome executable not found; cannot capture screenshots.")
+
+    screenshots_dir = screenshots_dir.resolve()
+    screenshots_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+
+    with tempfile.TemporaryDirectory(prefix="daily_brief_ss_") as tmp:
+        bundle_dir = Path(tmp) / "site"
+        build_demo_bundle(repo_root, bundle_dir, demo_date=demo_date)
+        with serve_directory(bundle_dir, port=port) as base_url:
+            pw = sync_playwright().start()
+            browser = pw.chromium.launch(
+                executable_path=chrome_path,
+                headless=True,
+                args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-fake-ui-for-media-stream",
+                ],
+            )
+            try:
+                # Desktop screenshots (1440x900)
+                ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+                page = ctx.new_page()
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                for idx in range(3):
+                    page.locator(".daily-check").nth(idx).check()
+                page.wait_for_timeout(150)
+
+                out_today = screenshots_dir / "desktop-today.png"
+                page.screenshot(path=str(out_today), full_page=False)
+                written.append(out_today)
+
+                for tab_key, filename in (
+                    ("english", "desktop-english.png"),
+                    ("japanese", "desktop-japanese.png"),
+                    ("news", "desktop-news.png"),
+                ):
+                    page.locator(f'.nav-button[data-tab="{tab_key}"]').click()
+                    page.wait_for_timeout(150)
+                    out_file = screenshots_dir / filename
+                    page.screenshot(path=str(out_file), full_page=False)
+                    written.append(out_file)
+                ctx.close()
+
+                # Mobile screenshot (390x844)
+                m_ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                m_page = m_ctx.new_page()
+                m_page.goto(f"{base_url}/", wait_until="networkidle")
+                for idx in range(2):
+                    m_page.locator(".daily-check").nth(idx).check()
+                m_page.wait_for_timeout(150)
+                out_mobile = screenshots_dir / "mobile-view.png"
+                m_page.screenshot(path=str(out_mobile), full_page=False)
+                written.append(out_mobile)
+                m_ctx.close()
+            finally:
+                browser.close()
+                pw.stop()
+    return written
+
+
+_REQUIRE_E2E = os.environ.get("REQUIRE_E2E") == "1"
+
+
+@unittest.skipUnless(
+    _REQUIRE_E2E or _e2e_prereqs_ready(),
+    "Playwright or Chrome binary unavailable (set REQUIRE_E2E=1 to fail instead of skip)",
+)
+class PlaywrightE2ETests(unittest.TestCase):
+    repo_root: Path
+    _tmp_dir: tempfile.TemporaryDirectory[str]
+    bundle_dir: Path
+    _server_cm: Any
+    base_url: str
+    _pw: Any
+    browser: Any
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not _playwright_available():
+            raise RuntimeError("playwright.sync_api is not installed.")
+        chrome_path = find_chrome_executable()
+        if not chrome_path:
+            raise RuntimeError(
+                "Chrome executable not found (checked CHROME_EXECUTABLE_PATH, default Windows paths, and PATH)."
+            )
+        from playwright.sync_api import sync_playwright
+
+        cls.repo_root = _resolve_repo_root()
+        cls._tmp_dir = tempfile.TemporaryDirectory(prefix="daily_brief_e2e_")
+        cls.bundle_dir = Path(cls._tmp_dir.name) / "demo_site"
+        build_demo_bundle(cls.repo_root, cls.bundle_dir, demo_date=DEMO_DATE)
+
+        port = int(os.environ.get("DAILY_BRIEF_E2E_PORT") or "0")
+        cls._server_cm = serve_directory(cls.bundle_dir, port=port)
+        cls.base_url = cls._server_cm.__enter__()
+
+        cls._pw = sync_playwright().start()
+        cls.browser = cls._pw.chromium.launch(
+            executable_path=chrome_path,
+            headless=True,
+            args=[
+                "--use-fake-device-for-media-stream",
+                "--use-fake-ui-for-media-stream",
+            ],
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if hasattr(cls, "browser"):
+            try:
+                cls.browser.close()
+            except Exception:
+                pass
+        if hasattr(cls, "_pw"):
+            try:
+                cls._pw.stop()
+            except Exception:
+                pass
+        if hasattr(cls, "_server_cm"):
+            try:
+                cls._server_cm.__exit__(None, None, None)
+            except Exception:
+                pass
+        if hasattr(cls, "_tmp_dir"):
+            cls._tmp_dir.cleanup()
+
+    @contextmanager
+    def _open_page(
+        self,
+        width: int = 1440,
+        height: int = 900,
+        path: str = "/",
+    ) -> Iterator[Any]:
+        context = self.browser.new_context(
+            viewport={"width": width, "height": height},
+            permissions=["microphone"],
+        )
+        page = context.new_page()
+        page_errors: list[str] = []
+        console_errors: list[str] = []
+        failed_requests: list[str] = []
+
+        page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+        page.on(
+            "console",
+            lambda msg: console_errors.append(msg.text)
+            if msg.type == "error"
+            else None,
+        )
+        page.on(
+            "response",
+            lambda resp: failed_requests.append(f"{resp.status} {resp.url}")
+            if resp.url.startswith(self.base_url) and resp.status >= 400
+            else None,
+        )
+        try:
+            page.goto(f"{self.base_url}{path}", wait_until="networkidle")
+            yield page
+        finally:
+            try:
+                self.assertEqual(page_errors, [], f"Uncaught pageerror(s): {page_errors}")
+                self.assertEqual(console_errors, [], f"Console error(s): {console_errors}")
+                self.assertEqual(
+                    failed_requests,
+                    [],
+                    f"Failed same-origin asset request(s): {failed_requests}",
+                )
+            finally:
+                context.close()
+
+    def _assert_no_overflow_or_nav_clipping(self, page: Any, vp_name: str) -> None:
+        metrics = page.evaluate(
+            """() => {
+                const vw = window.innerWidth;
+                const sw = document.documentElement.scrollWidth;
+                const navItems = Array.from(document.querySelectorAll('.nav-button'));
+                const clippedNav = navItems
+                    .map(el => ({ text: el.innerText.trim(), rect: el.getBoundingClientRect().toJSON() }))
+                    .filter(item => item.rect.width > 0 && (item.rect.right > vw + 1 || item.rect.left < -1));
+                const syncPill = document.getElementById('cloud-sync-pill');
+                const pillRect = syncPill ? syncPill.getBoundingClientRect().toJSON() : null;
+                return { vw, sw, clippedNav, pillRect };
+            }"""
+        )
+        self.assertLessEqual(
+            metrics["sw"],
+            metrics["vw"],
+            f"[{vp_name}] Horizontal overflow: scrollWidth={metrics['sw']} > innerWidth={metrics['vw']}",
+        )
+        self.assertEqual(
+            metrics["clippedNav"],
+            [],
+            f"[{vp_name}] Nav buttons clipped off-screen: {metrics['clippedNav']}",
+        )
+        if metrics["pillRect"] and metrics["pillRect"]["width"] > 0:
+            self.assertLessEqual(
+                metrics["pillRect"]["right"],
+                metrics["vw"] + 1,
+                f"[{vp_name}] #cloud-sync-pill clipped: {metrics['pillRect']} vs vw={metrics['vw']}",
+            )
+
+    def test_layout_and_non_occlusion_across_viewports(self) -> None:
+        for vp_name, width, height in VIEWPORTS:
+            with self.subTest(viewport=vp_name):
+                with self._open_page(width=width, height=height) as page:
+                    for tab_name in ("today", "review", "english", "japanese", "news"):
+                        page.locator(f'.nav-button[data-tab="{tab_name}"]').click()
+                        self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:{tab_name}")
+
+                    page.locator('.nav-button[data-tab="today"]').click()
+                    if width >= 769:
+                        initial = page.evaluate(
+                            """() => {
+                                const hdr = document.querySelector('.site-header').getBoundingClientRect();
+                                const firstContent = document.querySelector('#panel-today > section, #panel-today > div').getBoundingClientRect();
+                                return { hdrBottom: hdr.bottom, contentTop: firstContent.top };
+                            }"""
+                        )
+                        self.assertLessEqual(
+                            initial["hdrBottom"],
+                            initial["contentTop"] + 2,
+                            f"[{vp_name}] Header overlaps main content initially: {initial}",
+                        )
+                        page.evaluate("window.scrollTo(0, 400)")
+                        page.wait_for_timeout(100)
+                        scrolled = page.evaluate(
+                            """() => {
+                                const hdr = document.querySelector('.site-header').getBoundingClientRect();
+                                return {
+                                    top: hdr.top,
+                                    bottom: hdr.bottom,
+                                    sw: document.documentElement.scrollWidth,
+                                    vw: window.innerWidth,
+                                };
+                            }"""
+                        )
+                        self.assertGreaterEqual(scrolled["top"], -1)
+                        self.assertLessEqual(scrolled["bottom"], 120)
+                        self.assertLessEqual(scrolled["sw"], scrolled["vw"])
+                    else:
+                        mobile_metrics = page.evaluate(
+                            """() => {
+                                const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+                                const padBottom = parseFloat(getComputedStyle(document.body).paddingBottom || '0');
+                                return { navHeight: nav.height, navBottom: nav.bottom, padBottom, vh: window.innerHeight };
+                            }"""
+                        )
+                        self.assertGreater(mobile_metrics["navHeight"], 0)
+                        self.assertLessEqual(mobile_metrics["navBottom"], height + 1)
+                        self.assertGreaterEqual(mobile_metrics["padBottom"], 80.0)
+
+                        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+                        page.wait_for_timeout(100)
+                        bottom_check = page.evaluate(
+                            """() => {
+                                const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+                                const children = Array.from(document.querySelectorAll('#panel-today > *')).filter(el => !el.hidden && el.getBoundingClientRect().height > 0);
+                                const lastEl = children[children.length - 1];
+                                const lastRect = lastEl ? lastEl.getBoundingClientRect() : null;
+                                return { navTop: nav.top, lastBottom: lastRect ? lastRect.bottom : 0 };
+                            }"""
+                        )
+                        self.assertLessEqual(
+                            bottom_check["lastBottom"],
+                            bottom_check["navTop"] + 2,
+                            f"[{vp_name}] Mobile bottom-nav occludes bottom content: {bottom_check}",
+                        )
+
+    def test_tabs_checkin_and_quizzes(self) -> None:
+        with self._open_page(1440, 900) as page:
+            # 1. 5-Tab switching
+            tabs = ("today", "review", "english", "japanese", "news")
+            for target in tabs:
+                page.locator(f'.nav-button[data-tab="{target}"]').click()
+                for panel_name in tabs:
+                    panel = page.locator(f"#panel-{panel_name}")
+                    if panel_name == target:
+                        self.assertTrue(panel.is_visible(), f"#panel-{panel_name} should be visible")
+                    else:
+                        self.assertTrue(panel.is_hidden(), f"#panel-{panel_name} should be hidden")
+
+            # 2. Today check-in & progress linkage
+            page.locator('.nav-button[data-tab="today"]').click()
+            progress_label = page.locator("#progress-label")
+            progress_fill = page.locator("#progress-fill")
+            streak_hint = page.locator("#streak-hint")
+            self.assertIn("0 / 9", progress_label.inner_text())
+            initial_hint = streak_hint.inner_text()
+
+            page.locator(".daily-check").first.click()
+            self.assertIn("1 / 9", progress_label.inner_text())
+            fill_style = progress_fill.get_attribute("style") or ""
+            self.assertNotIn("width:0%", fill_style.replace(" ", ""))
+            self.assertNotEqual(streak_hint.inner_text(), initial_hint)
+
+            # 3. English quiz feedback
+            page.locator('.nav-button[data-tab="english"]').click()
+            gate = page.locator("details.toefl-quiz-gate")
+            if gate.get_attribute("open") is None:
+                gate.locator("summary").click()
+            page.locator('.quiz-option[data-quiz-id="en_listen"][data-q-index="0"]').first.click()
+            en_card = page.locator('[data-quiz-card="en_listen-0"]')
+            self.assertEqual(en_card.get_attribute("data-locked"), "1")
+            self.assertTrue(en_card.locator(".quiz-feedback").is_visible())
+
+            # 4. Japanese quiz feedback
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_read"]').click()
+            page.locator('.quiz-option[data-quiz-id="jp_voca"][data-q-index="0"]').first.click()
+            jp_card = page.locator('[data-quiz-card="jp_voca-0"]')
+            self.assertEqual(jp_card.get_attribute("data-locked"), "1")
+            self.assertTrue(jp_card.locator(".quiz-feedback").is_visible())
+
+    def test_demo_writing_grading_and_speaking_eval(self) -> None:
+        with self._open_page(1440, 900) as page:
+            # 1. EN demo writing grading
+            page.locator('.nav-button[data-tab="english"]').click()
+            page.locator('[data-subtab-group="english"][data-subtab-key="en_output"]').click()
+            page.locator("#en-start-blind").click()
+            page.locator("#en-draft-box").fill(
+                "Although digital tools simplify note-taking, writing by hand helps learners retain key ideas."
+            )
+            page.locator("#grade-en-btn").click()
+            en_result = page.locator("#en-grade-result")
+            en_result.wait_for(state="visible", timeout=5000)
+            self.assertGreater(
+                en_result.locator(".grade-badge-ok, .grade-badge-bug").count(),
+                0,
+                "Expected .grade-badge-ok or .grade-badge-bug in #en-grade-result",
+            )
+
+            # 2. JP demo writing grading
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
+            page.locator("#jp-start-blind").click()
+            page.locator('[data-draft-key="today_jp_0"]').fill("毎日図書館で日本語を勉強します。")
+            page.locator('.jp-grade-btn[data-jp-grade-idx="0"]').click()
+            jp_result = page.locator('[data-jp-grade-result="0"]')
+            jp_result.wait_for(state="visible", timeout=5000)
+            self.assertGreater(
+                jp_result.locator(".grade-badge-ok, .grade-badge-bug").count(),
+                0,
+                "Expected .grade-badge-ok or .grade-badge-bug in [data-jp-grade-result='0']",
+            )
+
+            # 3. Demo speaking eval (Listen & Repeat fake MediaRecorder)
+            page.locator('.nav-button[data-tab="english"]').click()
+            page.locator('[data-subtab-group="english"][data-subtab-key="speaking"]').click()
+            page.locator("#en-repeat-drawer summary").click()
+
+            rec_btn = page.locator('.en-repeat-rec-btn[data-repeat-rec="0"]')
+            rec_btn.wait_for(state="visible", timeout=3000)
+            rec_btn.click()
+
+            active_rec_btn = page.locator('.en-repeat-rec-btn[data-repeat-rec="0"].is-repeating')
+            active_rec_btn.wait_for(state="visible", timeout=5000)
+            page.wait_for_timeout(350)
+            active_rec_btn.click()
+
+            eval_btn = page.locator('.pron-eval-btn[data-pron-mode="scripted"][data-pron-idx="0"]')
+            eval_btn.wait_for(state="visible", timeout=5000)
+            eval_btn.click()
+
+            pron_result = page.locator('[data-pron-result="scripted-0"]')
+            pron_result.wait_for(state="visible", timeout=5000)
+            self.assertTrue(pron_result.locator(".pron-scores").is_visible())
+            self.assertGreater(pron_result.locator(".pron-word").count(), 0)
+            self.assertIn("已打卡口语", page.locator("#speaking-mark-done-btn").inner_text())
+
+    def test_bilingual_news_toggle_and_saved_unread_filter(self) -> None:
+        with self._open_page(1440, 900) as page:
+            page.locator('.nav-button[data-tab="news"]').click()
+            news_panel = page.locator("#panel-news")
+
+            for mode in ("bilingual", "en", "zh"):
+                page.locator(f'.news-lang-btn[data-news-lang="{mode}"]').click()
+                self.assertEqual(news_panel.get_attribute("data-news-lang"), mode)
+
+            # Save first visible story
+            page.locator(".news-cat-panel:not([hidden]) .story-save-btn[data-news-save]").first.click()
+            saved_btn = page.locator("#news-saved-filter-btn")
+            self.assertEqual(saved_btn.inner_text().strip(), "已收藏 (1)")
+
+            saved_btn.click()
+            saved_panel = page.locator("#news-saved-panel")
+            self.assertTrue(saved_panel.is_visible())
+            self.assertGreaterEqual(page.locator("#news-saved-list .story").count(), 1)
+
+            # Switch back to all categories before testing unread filter & mark-read
+            page.locator('[data-news-cat="all"]').click()
+            unread_btn = page.locator("#news-unread-only-btn")
+            unread_btn.click()
+            self.assertEqual(unread_btn.get_attribute("aria-pressed"), "true")
+            self.assertEqual(news_panel.get_attribute("data-news-unread-only"), "1")
+
+            first_story = page.locator('.news-cat-panel:not(#news-saved-panel):not([hidden]) .story[data-news-url]').first
+            first_url = first_story.get_attribute("data-news-url")
+            first_story.locator(".story-read-btn[data-news-mark-read]").click()
+            marked_story = page.locator(f'.news-cat-panel:not(#news-saved-panel) .story[data-news-url="{first_url}"]').first
+            self.assertIn("is-read", marked_story.get_attribute("class") or "")
+
+    def test_wizard_preset_switching_and_config_export(self) -> None:
+        has_repo_wizard = (self.repo_root / "docs" / "wizard").is_dir()
+        wizard_index = self.bundle_dir / "wizard" / "index.html"
+        if not has_repo_wizard and not wizard_index.is_file():
+            self.skipTest("Repository has no docs/wizard/ and sibling wizard is unavailable.")
+        self.assertTrue(
+            wizard_index.is_file(),
+            f"Expected /wizard/index.html in demo bundle: {wizard_index}",
+        )
+
+        with self._open_page(1440, 900, path="/wizard/") as page:
+            presets = page.locator("#preset-grid .wiz-preset-btn")
+            self.assertGreaterEqual(presets.count(), 5)
+
+            # Select the News-Only preset (hides English & Japanese tabs)
+            news_only_btn = page.locator("#preset-grid .wiz-preset-btn", has_text="纯净双语早报")
+            if news_only_btn.count() == 0:
+                news_only_btn = presets.last
+            news_only_btn.click()
+
+            mini_tabs_text = page.locator("#mini-tabs").inner_text()
+            self.assertIn("Today", mini_tabs_text)
+            self.assertIn("News", mini_tabs_text)
+            self.assertNotIn("English", mini_tabs_text)
+            self.assertNotIn("Japanese", mini_tabs_text)
+
+            out_cfg = json.loads(page.locator("#out-config").inner_text())
+            self.assertFalse(out_cfg["learning"]["enabled"])
+
+            # Switch to config tab and verify downloaded config.json
+            page.locator("#tab-out-config").click()
+            with page.expect_download() as dl_info:
+                page.locator("#download-config-btn").click()
+            download = dl_info.value
+            dl_path = Path(download.path())
+            exported = json.loads(dl_path.read_text(encoding="utf-8"))
+            self.assertIn("cloudflare_pages", exported)
+            self.assertIn("sources", exported)
+            self.assertIsInstance(exported["sources"], list)
+            self.assertGreater(len(exported["sources"]), 0)
