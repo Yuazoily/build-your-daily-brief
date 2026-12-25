@@ -11,6 +11,8 @@
 [![Last Commit](https://img.shields.io/github/last-commit/Yuazoily/build-your-daily-brief?color=15803d)](https://github.com/Yuazoily/build-your-daily-brief/commits/main)
 
 > **Privacy Guarantee**: This template contains zero author domains, account IDs, API keys, database IDs, local caches, or personal study history. All secret placeholders are intentionally empty.
+>
+> **Tested Scope**: All built-in prompts, anti-hallucination guardrails, static fallback banks, and TTS audio flows are battle-tested specifically for **English (TOEFL / IELTS / Kaoyan / CET-6) + Japanese (JLPT N5–N3) + EN/JP/ZH bilingual news**. Other languages have not been pedagogically validated — adapting to another language is experimental.
 
 ---
 
@@ -60,9 +62,9 @@ Pick the profile that fits you best — this template adapts cleanly to any of t
 
 | Persona | Best Setup | Daily Time |
 | :--- | :--- | :--- |
-| **Exam Prep Learners** (TOEFL / IELTS / GRE / Kaoyan / CET-6 / JLPT / TOPIK) | Full listening–reading–builder–writing loop, free neural audio, spaced-repetition review, strict anti-inflation grading, zero ads | 20–45 min |
-| **Working Pros / Developers / PMs** | AI engineering & macro bilingual briefing, key terms, and light daily listening/reading to stay sharp without noisy feeds | 10–15 min |
-| **Second-Language Self-Learners** (Japanese / French / Spanish / German / Korean) | One blind listening drill, one short reading, grammar/word-order practice, and two output sentences on your home screen | 15–25 min |
+| **EN / JP Exam Prep** (TOEFL / IELTS / Kaoyan / CET-6 / JLPT N5–N3) | Full listening–reading–builder–writing loop, free neural audio, spaced-repetition review, strict anti-inflation grading, zero ads | 20–45 min |
+| **Working Pros / Developers / PMs** | AI engineering & macro bilingual briefing, key terms, and light daily English listening/reading to stay sharp without noisy feeds | 10–15 min |
+| **Japanese Self-Learners** (JLPT N5–N3) | One blind listening drill, one short reading, particle/word-order practice, and two output sentences on your home screen | 15–25 min |
 | **News-Only Readers (Zero Quizzes)** | Turn off study tabs and keep 3–4 curated topics delivered at 07:00 with dedupe, translation, 3-minute takeaways, and "why it matters" | 3–5 min |
 | **Builders Launching a First Real AI App** | Zero server cost, zero bundler, complete free-tier cloud pipeline you can re-theme and ship as your own live site | Flexible |
 
@@ -81,7 +83,7 @@ Otherwise, paste the card below to Cursor, Claude Code, Codex, DeepSeek Harness,
 ```text
 Read CUSTOMIZE_WITH_AI.md first, then customize this real Daily Brief template in place without removing existing guardrails or adding heavy frameworks:
 
-1. Study track(s) & daily time: [e.g. IELTS + 25 min/day; or Korean beginner; or News only]
+1. Study track(s) & daily time: [e.g. IELTS + 25 min/day; or English + JLPT N4; or News only]
 2. Current level & goal: [e.g. B1 aiming for IELTS 7.0 in 6 months]
 3. News categories (up to 4): [e.g. AI Engineering / Macro & Policy / Design / Japan Watch]
 4. Visual theme & accent: [e.g. warm paper + deep teal / keep minimal neutral]
