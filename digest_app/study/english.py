@@ -1667,8 +1667,44 @@ _SKELETON_PLACEHOLDERS: frozenset[str] = frozenset(
         "result", "view", "point", "idea", "topic", "action", "request", "detail",
         "issue", "goal", "option", "benefit", "drawback", "factor", "effect",
         "solution", "subject", "object", "person", "time", "place", "etc",
+        "sentence", "statement", "question", "phrase", "clauses", "nouns", "verbs",
+        "base", "infinitive", "gerund", "participle", "subj", "obj", "svo",
+        "someone", "something", "one", "period", "event", "activity", "date",
+        "day", "schedule", "item", "items", "service", "facility", "policy",
+        "situation", "problem", "context", "condition", "purpose", "method",
+        "way", "task", "work", "thing", "things", "people", "group", "details",
+        "reasons", "results", "options", "benefits", "drawbacks", "factors",
+        "effects", "solutions", "frame", "pattern", "ing", "ed", "pp", "aux",
+        "modal", "prep", "v1", "v2", "n1", "n2", "s1", "s2",
     }
 )
+
+
+_SKELETON_CONTRACTION_EXPANSIONS: dict[str, tuple[str, ...]] = {
+    "i'm": ("i", "am"),
+    "we're": ("we", "are"),
+    "they're": ("they", "are"),
+    "you're": ("you", "are"),
+    "he's": ("he", "is"),
+    "she's": ("she", "is"),
+    "it's": ("it", "is"),
+    "that's": ("that", "is"),
+    "there's": ("there", "is"),
+    "don't": ("do", "not"),
+    "doesn't": ("does", "not"),
+    "didn't": ("did", "not"),
+    "won't": ("will", "not"),
+    "can't": ("can", "not"),
+    "couldn't": ("could", "not"),
+    "wouldn't": ("would", "not"),
+    "shouldn't": ("should", "not"),
+    "i'd": ("i", "would"),
+    "we'd": ("we", "would"),
+    "i'll": ("i", "will"),
+    "we'll": ("we", "will"),
+    "i've": ("i", "have"),
+    "we've": ("we", "have"),
+}
 
 
 _SKELETON_DISCOURSE_MARKERS: frozenset[str] = frozenset(
@@ -1680,20 +1716,47 @@ _SKELETON_DISCOURSE_MARKERS: frozenset[str] = frozenset(
 )
 
 
-_SKELETON_WORD_RE = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)?")
+_SKELETON_WORD_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
+_SKELETON_UNIT_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?(?:/[A-Za-z]+(?:['’][A-Za-z]+)?)*")
+_SKELETON_COMPOUND_PH_RE = re.compile(
+    r"\b(?:[VNSO]|adj|adv|np|vp)[-+](?:base|ing|ed|pp|phrase|clause|obj|subj|v|n|o|s)\b",
+    re.IGNORECASE,
+)
+_FRAME_ANCHOR_WORDS: frozenset[str] = frozenset(
+    {
+        "i", "we", "you", "they", "he", "she", "it", "there", "that", "this",
+        "am", "is", "are", "was", "were", "be", "been", "being",
+        "do", "does", "did", "have", "has", "had",
+        "can", "could", "will", "would", "shall", "should", "may", "might", "must",
+        "need", "want", "like", "know", "ask", "tell", "let", "get", "make", "give",
+        "help", "keep", "take", "use", "run", "not", "no", "also", "more", "most",
+        "to", "in", "on", "at", "of", "by", "as", "or", "if", "for", "and", "but",
+        "with", "from", "into", "onto", "than", "when", "what", "how", "why", "who",
+        "which", "where", "while", "since", "until", "about", "after", "before",
+        "during", "between", "through", "without", "because", "although", "though",
+        "whereas", "whether", "unless", "rather", "instead", "both", "either", "neither",
+    }
+)
+
+
+def _expand_ref_stems(text: str) -> set[str]:
+    ref_lower = str(text or "").lower().replace("’", "'")
+    ref_stems: set[str] = set()
+    for w in _SKELETON_WORD_RE.findall(ref_lower):
+        norm_w = w.replace("’", "'")
+        base = norm_w.split("'", 1)[0]
+        ref_stems.update(_en_stem_variants(norm_w))
+        ref_stems.update(_en_stem_variants(base))
+        for expanded in _SKELETON_CONTRACTION_EXPANSIONS.get(norm_w, ()):
+            ref_stems.update(_en_stem_variants(expanded))
+    return ref_stems
 
 
 def _ground_skeleton_patterns(
     raw_skeletons: Any,
     reference_en: str,
 ) -> list[str]:
-    ref_lower = str(reference_en or "").lower()
-    ref_words = _SKELETON_WORD_RE.findall(ref_lower)
-    ref_stems: set[str] = set()
-    for w in ref_words:
-        base = w.split("'", 1)[0]
-        ref_stems.update(_en_stem_variants(w))
-        ref_stems.update(_en_stem_variants(base))
+    ref_stems = _expand_ref_stems(reference_en)
     if not isinstance(raw_skeletons, list):
         return []
     kept: list[str] = []
@@ -1702,36 +1765,61 @@ def _ground_skeleton_patterns(
         text = _REUSE_PREFIX_RE.sub("", str(entry or "")).strip()
         if not text or text in seen:
             continue
-        en_head = _HINT_SPLIT_RE.split(text, maxsplit=1)[0]
+        parts = [p.strip() for p in _HINT_SPLIT_RE.split(text) if p.strip()]
+        if len(parts) > 1:
+            latin_parts = [p for p in parts if _SKELETON_WORD_RE.search(p)]
+            en_head = (
+                max(latin_parts, key=lambda p: (len(_SKELETON_WORD_RE.findall(p)), not bool(_CJK_RE.search(p))))
+                if latin_parts
+                else parts[0]
+            )
+        else:
+            en_head = text
         en_head = re.sub(r"\([^)]*\)|（[^）]*）|\[[^\]]*\]|<[^>]*>|\{[^}]*\}", " ", en_head)
-        tokens = _SKELETON_WORD_RE.findall(en_head)
-        anchors = [
-            t.lower()
-            for t in tokens
-            if len(t) >= 2 and t.lower() not in _SKELETON_PLACEHOLDERS
-        ]
-        if not anchors:
+        en_head = _SKELETON_COMPOUND_PH_RE.sub(" ", en_head).replace("’", "'")
+        units = _SKELETON_UNIT_RE.findall(en_head)
+        if not units:
             continue
         missing = False
         matched_non_glue = 0
-        for tok in anchors:
-            base = tok.split("'", 1)[0]
-            if tok in _SKELETON_DISCOURSE_MARKERS:
-                if tok not in ref_stems and base not in ref_stems:
-                    missing = True
-                    break
-                matched_non_glue += 1
-            elif tok == "without":
-                if tok not in ref_stems:
-                    missing = True
-                    break
-                matched_non_glue += 1
-            elif tok in _HINT_GLUE_WORDS:
+        for unit in units:
+            alts = [a.lower() for a in unit.split("/") if a]
+            if not alts:
                 continue
-            else:
-                if tok not in ref_stems and not any(v in ref_stems for v in _en_stem_variants(base)):
-                    missing = True
+            if any(len(a) < 2 or a in _SKELETON_PLACEHOLDERS for a in alts):
+                continue
+            unit_matched = False
+            unit_non_glue = False
+            for tok in alts:
+                base = tok.split("'", 1)[0]
+                if tok in _SKELETON_CONTRACTION_EXPANSIONS:
+                    exp_toks = _SKELETON_CONTRACTION_EXPANSIONS[tok]
+                    if all(
+                        (e in ref_stems or any(v in ref_stems for v in _en_stem_variants(e)))
+                        for e in exp_toks
+                    ):
+                        unit_matched = True
+                        if any(e not in _HINT_GLUE_WORDS for e in exp_toks):
+                            unit_non_glue = True
+                        break
+                    continue
+                if tok in _SKELETON_DISCOURSE_MARKERS or tok == "without":
+                    if tok in ref_stems or base in ref_stems:
+                        unit_matched = True
+                        unit_non_glue = True
+                        break
+                    continue
+                if tok in _HINT_GLUE_WORDS:
+                    unit_matched = True
+                    continue
+                if tok in ref_stems or any(v in ref_stems for v in _en_stem_variants(base)):
+                    unit_matched = True
+                    unit_non_glue = True
                     break
+            if not unit_matched:
+                missing = True
+                break
+            if unit_non_glue:
                 matched_non_glue += 1
         if missing or matched_non_glue == 0:
             continue
@@ -1740,6 +1828,136 @@ def _ground_skeleton_patterns(
         if len(kept) >= 3:
             break
     return kept
+
+
+def _derive_skeleton_patterns_from_reference(
+    reference_en: str,
+    task_type: str = "academic_discussion",
+) -> list[str]:
+    ref = str(reference_en or "").strip().replace("’", "'")
+    if not ref:
+        return []
+    low = ref.lower()
+    patterns: list[str] = []
+    seen_keys: set[str] = set()
+
+    def _add(pat: str, key: str) -> None:
+        if key in seen_keys or len(patterns) >= 3:
+            return
+        patterns.append(pat)
+        seen_keys.add(key)
+
+    m = re.search(
+        r"\bi\s+am\s+writing\s+to\s+(ask|inquire|check|confirm|request|explain|inform|let\s+you\s+know|apply|follow\s+up)\b(?:\s+(whether|if))?",
+        low,
+    )
+    if m:
+        verb = re.sub(r"\s+", " ", m.group(1))
+        conj = f" {m.group(2)}" if m.group(2) else ""
+        _add(f"I am writing to {verb}{conj} [clause] — 礼貌说明写信目的", "writing_to")
+
+    m = re.search(
+        r"\b(could|would)\s+you\s+(?:please\s+)?(let\s+me\s+know|confirm|tell\s+me|clarify|grant|provide|send|share|check)\b(?:\s+(whether|if|when|how|what))?",
+        low,
+    )
+    if m:
+        modal = m.group(1).capitalize()
+        action = re.sub(r"\s+", " ", m.group(2))
+        wh = f" {m.group(3)}" if m.group(3) else ""
+        _add(f"{modal} you {action}{wh} [clause] — 礼貌提出具体询问或请求", "polite_modal_ask")
+
+    if re.search(r"\bwould\s+it\s+be\s+possible\s+to\s+[a-z]+", low):
+        _add("Would it be possible to [verb] [detail] — 委婉询问是否可行", "possible_to")
+
+    m = re.search(r"\bi\s+would\s+(?:also\s+)?(appreciate|be\s+happy|be\s+grateful|like)\s+(it\s+if|to)\b", low)
+    if m:
+        w_verb = re.sub(r"\s+", " ", m.group(1))
+        w_tail = re.sub(r"\s+", " ", m.group(2))
+        _add(f"I would {w_verb} {w_tail} [clause] — 礼貌表达感谢或期望", "would_like")
+
+    if re.search(r"\b(?:do\s+i\s+|we\s+|i\s+)?need(?:s)?\s+to\s+[a-z]+\b.*?\bin\s+advance\b", low):
+        _add("need to [verb] [object] in advance — 询问或说明是否需要提前办理", "need_in_advance")
+        seen_keys.add("in_advance")
+        seen_keys.add("need_to")
+
+    if re.search(r"\bwhether\b.*?\bwhether\b", low):
+        _add("whether [clause], and whether [clause] — 并列引出两个“是否”从句", "whether_pair")
+        seen_keys.add("whether")
+    elif re.search(r"\bwhether\b", low) and "writing_to" not in seen_keys:
+        _add("whether [clause] — 引出“是否……”宾语从句（用陈述语序）", "whether")
+
+    m = re.search(r"\b(although|though|while|whereas)\b", low)
+    if m:
+        _add(f"{m.group(1).capitalize()} [clause], [main clause] — 让步或对比转折骨架", "concession")
+
+    m = re.search(r"\b(because|since)\b", low)
+    if m:
+        _add(f"{m.group(1)} [reason clause] — 交代原因或依据", "causal")
+
+    if re.search(r"\bnot\s+only\b.*?\bbut\b", low):
+        _add("not only [A] but (also) [B] — 递进并列强调两点", "not_only")
+
+    m = re.search(r"\b(enable|allow|help)s?\b.*?\bto\b", low)
+    if m:
+        _add(f"[subject] {m.group(1)} [someone] to [verb] — 说明带来的帮助或便利", "enable_to")
+
+    if re.search(r"\brather\s+than\b", low):
+        _add("[A] rather than [B] — 表达取舍与对比", "rather_than")
+
+    if re.search(r"\binstead\s+of\b", low):
+        _add("instead of [noun/doing] — 表示替代方案", "instead_of")
+
+    if re.search(r"\bwithout\b", low):
+        _add("without [noun/doing] — 表达排除或缺乏条件", "without")
+
+    if re.search(r"\bin\s+order\s+to\b", low):
+        _add("in order to [verb] — 交代行动目的", "in_order_to")
+
+    if re.search(r"\bso\s+that\b", low):
+        _add("so that [clause] — 引出结果或目的", "so_that")
+
+    if re.search(r"\bneed(?:s)?\s+to\s+[a-z]+\b", low):
+        _add("[subject] need to [verb] [detail] — 表达必要操作或要求", "need_to")
+
+    if re.search(r"\bduring\s+(?:the\s+)?[a-z]+\b", low):
+        _add("during (the) [time/period] — 限定安排发生的时间段", "during_time")
+
+    if re.search(r"\bin\s+advance\b", low):
+        _add("[verb] [object] in advance — 表示提前完成某事", "in_advance")
+
+    m = re.search(r"\b(until|by|prior\s+to)\s+(?:the\s+)?[a-z0-9]+", low)
+    if m:
+        d_prep = re.sub(r"\s+", " ", m.group(1))
+        _add(f"{d_prep} [time/deadline] — 交代截止或持续时间", "deadline")
+
+    if re.search(r"\bfor\s+[a-z]+ing\b", low):
+        _add("for [doing sth] — 说明用途或原因", "for_doing")
+
+    if len(patterns) < 2:
+        clauses = [c.strip() for c in re.split(r"[,.;?!]+", ref) if len(c.split()) >= 3]
+        for cl in clauses:
+            if len(patterns) >= 2:
+                break
+            out_toks: list[str] = []
+            for raw_tok in cl.split():
+                clean = re.sub(r"^[^A-Za-z']+|[^A-Za-z']+$", "", raw_tok).lower()
+                if not clean:
+                    continue
+                if clean in _FRAME_ANCHOR_WORDS or (len(clean) <= 4 and clean.isalpha()):
+                    out_toks.append(clean)
+                elif not out_toks or out_toks[-1] != "[detail]":
+                    out_toks.append("[detail]")
+            if not out_toks or not any(t != "[detail]" for t in out_toks):
+                continue
+            frame = " ".join(out_toks)
+            frame_key = f"clause:{frame}"
+            label = "礼貌邮件核心句型" if task_type == "write_email" else "参考句核心句型"
+            _add(f"{frame} — {label}", frame_key)
+
+    if not patterns:
+        first_tok = (_SKELETON_WORD_RE.findall(ref) or ["[subject]"])[0]
+        patterns.append(f"{first_tok} [detail] — 参考句核心结构")
+    return patterns[:3]
 
 
 def _hint_matches_reference(hint_text: str, ref_lower: str, ref_stems: set[str]) -> bool:
@@ -1822,6 +2040,11 @@ def _normalize_en_translation(
         fb_skeletons = _ground_skeleton_patterns(
             fb_copy.get("skeleton_patterns") or fb_copy.get("lego_blocks") or [], fb_ref
         )
+        if not fb_skeletons and fb_ref:
+            fb_skeletons = _derive_skeleton_patterns_from_reference(
+                fb_ref,
+                str(fb_copy.get("task_type") or expected_task_type or "academic_discussion"),
+            )
         fb_copy["vocab_hints"] = fb_hints
         fb_copy["hints"] = fb_hints
         fb_copy["skeleton_patterns"] = fb_skeletons
@@ -1844,6 +2067,8 @@ def _normalize_en_translation(
     if not raw_skeletons:
         raw_skeletons = raw_trans.get("lego_blocks")
     skeletons = _ground_skeleton_patterns(raw_skeletons, reference_en)
+    if not skeletons and reference_en:
+        skeletons = _derive_skeleton_patterns_from_reference(reference_en, task_type)
 
     out: dict[str, Any] = {
         "task_type": task_type,
@@ -2860,7 +3085,7 @@ def _build_stage2_writing_prompt(
             "   cn_prompt (ONLY the student's 1-2 sentence email core content, strictly 30–55 个中文字; 严禁复述教授提问或邮件目标列表),\n"
             "   vocab_hints (3-4 concise 1-3 word lexical collocations 'en — 中文' taken 100% from reference_en, NEVER 5+ word clause spoilers or reading jargon),\n"
             "   reference_en (natural Band 5.5-6.0 polite North American campus/academic-office email, 1-2 sentences, 22–42 English words matching cn_prompt 1-to-1, zero archaic C2),\n"
-            "   skeleton_patterns (2-3 polite email request/reason sentence frames derived STRICTLY from structures actually used in reference_en — zero ungrounded words like 'yet' absent from reference_en),\n"
+            "   skeleton_patterns (2-3 polite email request/reason sentence frames formatted strictly as 'English frame with [placeholder] — 中文用途说明', English frame FIRST with no Chinese prefix before ':', derived STRICTLY from structures actually used in reference_en — zero ungrounded words like 'yet' absent from reference_en),\n"
         )
     else:
         task_fields = (
@@ -2871,7 +3096,7 @@ def _build_stage2_writing_prompt(
             "   student_posts: array of 2 {name, stance_en} realistic classmate replies taking distinct views,\n"
             "   vocab_hints (3-4 concise 1-3 word lexical collocations 'en — 中文' taken 100% from reference_en, NEVER 5+ word clause spoilers or reading jargon),\n"
             "   reference_en (natural Band 5.5-6.0 Academic Discussion response, 1-2 sentences, 22–42 English words matching cn_prompt 1-to-1, precise academic verbs & tight subordination, zero archaic C2, zero ', because'),\n"
-            "   skeleton_patterns (2-3 stance/concession/cause sentence frames derived STRICTLY from structures actually used in reference_en — zero ungrounded words like 'yet' absent from reference_en),\n"
+            "   skeleton_patterns (2-3 stance/concession/cause sentence frames formatted strictly as 'English frame with [placeholder] — 中文用途说明', English frame FIRST with no Chinese prefix before ':', derived STRICTLY from structures actually used in reference_en — zero ungrounded words like 'yet' absent from reference_en),\n"
         )
     return (
         f"You are a 2026 TOEFL iBT (target 100+) Writing coach.\n"

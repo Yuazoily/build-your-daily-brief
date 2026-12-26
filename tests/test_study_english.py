@@ -2109,6 +2109,67 @@ class StudyEnglishTests(unittest.TestCase):
         # 2) Writing prompt targets Band 5.5-6.0 register split by task
         self.assertIn("Band 5.5–6.0", _build_stage2_writing_prompt("2026-12-23", "Title", "Body"))
         self.assertIn("Band 5.5-6.0", _build_stage2_writing_prompt("2026-12-23", "Title", "Body"))
+        self.assertIn("English frame with [placeholder]", _build_stage2_writing_prompt("2026-12-26", "Title", "Body"))
+
+        # 2b) Skeleton grounding tolerates placeholders, slash alternatives, contractions, and CN prefixes
+        pool_ref = (
+            "I am writing to ask whether the pool's opening hours change during the winter break, "
+            "and whether I need to book a swim lane in advance."
+        )
+        robust_skels = _ground_skeleton_patterns(
+            [
+                "礼貌询问：I'm writing to ask/inquire whether + statement",
+                "whether + S + need to + V-base + in advance — 询问提前安排",
+                "during the time period — 时间段",
+                "Yet not only does it help.",
+                "Between [option A] and [option B], students gain more.",
+            ],
+            pool_ref,
+        )
+        self.assertEqual(len(robust_skels), 3)
+        self.assertFalse(any("Yet" in s or "Between" in s for s in robust_skels))
+        modal_skels = _ground_skeleton_patterns(
+            ["礼貌请求：Could/Would you let me know whether + statement"],
+            "Could you let me know whether the pool is open tomorrow?",
+        )
+        self.assertEqual(len(modal_skels), 1)
+
+        # 2c) _normalize_en_translation derives non-empty grounded skeletons when raw skeletons are dropped or empty
+        pool_norm = _normalize_en_translation(
+            {
+                "task_type": "write_email",
+                "topic": "Winter Break Pool Hours",
+                "cn_prompt": "我想询问寒假期间泳池开放时间是否有变化，以及是否需要提前预约泳道。",
+                "reference_en": pool_ref,
+                "skeleton_patterns": ["Could you let me know whether + statement", "Yet [clause]"],
+                "vocab_hints": ["opening hours — 开放时间", "winter break — 寒假"],
+            },
+            _EN_EMAIL_FALLBACK,
+            expected_task_type="write_email",
+        )
+        self.assertGreaterEqual(len(pool_norm["skeleton_patterns"]), 2)
+        self.assertTrue(any("I am writing to ask whether" in s for s in pool_norm["skeleton_patterns"]))
+        self.assertEqual(
+            len(_ground_skeleton_patterns(pool_norm["skeleton_patterns"], pool_ref)),
+            len(pool_norm["skeleton_patterns"]),
+        )
+
+        # 2d) Render-time safety net fills blank Step 1/2 skeleton list from cached study_pack
+        cached_pack = fallback_study_pack("2026-12-26", "N5-starter")
+        cached_pack["en_translation"] = {
+            **pool_norm,
+            "skeleton_patterns": [],
+            "lego_blocks": [],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            rendered = write_local_site(
+                Path(td), "site", "2026-12-26", [], None, {"reading_options": [], "listening_options": []}, study_pack=cached_pack
+            ).read_text(encoding="utf-8")
+        w_start = rendered.index('id="en-step-warmup"')
+        w_end = rendered.index('id="en-step-blind"')
+        warmup_block = rendered[w_start:w_end]
+        self.assertIn("<li>I am writing to ask whether [clause]", warmup_block)
+        self.assertNotIn('<ul class="detail-list"></ul>', warmup_block)
 
         # 3) en_sentence_builder rejects AI chunks > 3 words
         fb_en_b = [{"context_en": "Q?", "fixed_prefix": "", "fixed_suffix": ".", "chunks": ["I", "like", "coffee"], "answer": "I like coffee."}]

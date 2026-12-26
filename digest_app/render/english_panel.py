@@ -5,6 +5,7 @@ from html import escape
 from typing import Any
 
 from ..ai_study import (
+    _derive_skeleton_patterns_from_reference,
     _format_hint_entry,
     _reading_passage_to_cw_source,
     build_word_completion_drill,
@@ -914,12 +915,17 @@ def _english_panel_html(
         """
         for k, lbl in EN_BUG_CHECKLIST
     )
-    en_skeleton_raw = en_trans.get("skeleton_patterns") or en_trans.get("lego_blocks") or []
-    en_legos = "".join(
-        f"<li>{escape(_REUSE_PREFIX_RE.sub('', str(b)).strip())}</li>"
-        for b in en_skeleton_raw
-        if str(b).strip()
-    )
+    en_skeleton_raw = [
+        _REUSE_PREFIX_RE.sub("", str(b)).strip()
+        for b in (en_trans.get("skeleton_patterns") or en_trans.get("lego_blocks") or [])
+        if _REUSE_PREFIX_RE.sub("", str(b)).strip()
+    ]
+    if not en_skeleton_raw and str(en_trans.get("reference_en", "")).strip():
+        en_skeleton_raw = _derive_skeleton_patterns_from_reference(
+            str(en_trans.get("reference_en", "")),
+            task_type=task_type,
+        )
+    en_legos = "".join(f"<li>{escape(b)}</li>" for b in en_skeleton_raw)
     en_pitfalls = "".join(
         f"<li>{escape(str(p))}</li>" for p in (en_trans.get("pitfalls_cn") or [])
     )
