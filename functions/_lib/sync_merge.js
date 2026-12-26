@@ -795,3 +795,436 @@ export function computeToeflBandProfile(recentMetricsList = []) {
     redWords: Array.from(redWordsSet).slice(-12),
   };
 }
+
+// ============================================================================
+// Pure-JS FSRS-5 Scheduler, Monotonic Review Merge & Anki TSV Export
+// Zero dependencies, zero node:* imports, UTC-safe YYYY-MM-DD math.
+// ============================================================================
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86400000;
+
+export const FSRS_W = Object.freeze([
+  0.40255, 1.18385, 3.173, 15.69105,
+  7.1949, 0.5345, 1.4604, 0.0046,
+  1.54575, 0.1192, 1.01925, 1.9395,
+  0.11, 0.29605, 2.2698, 0.2315,
+  2.9898, 0.51655, 0.6621,
+]);
+const FSRS_FACTOR = 19 / 81;
+const FSRS_DECAY = -0.5;
+const FSRS_MAX_INTERVAL = 365;
+const FSRS_GRADUATE_STABILITY = 90;
+const LEGACY_INTERVALS = [1, 3, 7, 14, 30];
+
+function clampNum(val, min, max) {
+  return Math.min(max, Math.max(min, val));
+}
+
+function round2(val) {
+  return Math.round(val * 100) / 100;
+}
+
+function toNonNegInt(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function parseIsoDateUtcMs(isoDate) {
+  if (typeof isoDate !== "string" || !ISO_DATE_RE.test(isoDate)) return null;
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const ms = Date.UTC(y, m - 1, d);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export function shiftIsoDate(isoDate, deltaDays) {
+  const baseMs = parseIsoDateUtcMs(String(isoDate || "").trim());
+  if (baseMs === null) return String(isoDate || "");
+  const delta = Math.round(Number(deltaDays) || 0);
+  return new Date(baseMs + delta * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function daysBetweenIsoDates(fromDate, toDate) {
+  const a = parseIsoDateUtcMs(String(fromDate || "").trim());
+  const b = parseIsoDateUtcMs(String(toDate || "").trim());
+  if (a === null || b === null) return 0;
+  return Math.round((b - a) / DAY_MS);
+}
+
+function fsrsInitialDifficulty(rating) {
+  return clampNum(FSRS_W[4] - Math.exp(FSRS_W[5] * (rating - 1)) + 1, 1.0, 10.0);
+}
+
+function nextMonotonicIsoString(prevUpdatedAt, nowIso) {
+  const baseMs = parseTs(nowIso) || Date.now();
+  const prevMs = parseTs(prevUpdatedAt);
+  const nextMs = prevMs > 0 ? Math.max(baseMs, prevMs + 1) : baseMs;
+  return new Date(nextMs).toISOString();
+}
+
+/**
+ * Pure, non-mutating FSRS state initializer.
+ * Smoothly migrates legacy cards (interval_days / passed_count) without losing progress.
+ */
+export function initFsrsState(card) {
+  const c = isPlainObj(card) ? card : {};
+  const rawStab = Number(c.fsrs_stability);
+  const rawDiff = Number(c.fsrs_difficulty);
+  const rawReps = toNonNegInt(c.fsrs_reps);
+  const rawLapses = toNonNegInt(c.fsrs_lapses);
+  const rawLast = typeof c.last_review_date === "string" && ISO_DATE_RE.test(c.last_review_date.trim())
+    ? c.last_review_date.trim()
+    : "";
+  const completedDate = typeof c.completed_date === "string" && ISO_DATE_RE.test(c.completed_date.trim())
+    ? c.completed_date.trim()
+    : "";
+  const nextReviewDate = typeof c.next_review_date === "string" && ISO_DATE_RE.test(c.next_review_date.trim())
+    ? c.next_review_date.trim()
+    : "";
+  const ivl = Number(c.interval_days);
+  const validIvl = Number.isFinite(ivl) && ivl > 0 ? ivl : 0;
+
+  if (rawReps > 0 || (Number.isFinite(rawStab) && rawStab > 0)) {
+    const stab = clampNum(Number.isFinite(rawStab) && rawStab > 0 ? rawStab : 1.0, 0.1, 3650);
+    const diff = clampNum(Number.isFinite(rawDiff) && rawDiff > 0 ? rawDiff : 5.0, 1.0, 10.0);
+    let lastDate = rawLast;
+    if (!lastDate) {
+      if (nextReviewDate && validIvl > 0) {
+        const inferred = shiftIsoDate(nextReviewDate, -Math.round(validIvl));
+        lastDate = completedDate && inferred < completedDate ? completedDate : inferred;
+      } else {
+        lastDate = completedDate;
+      }
+    }
+    return {
+      fsrs_stability: round2(stab),
+      fsrs_difficulty: round2(diff),
+      fsrs_reps: rawReps > 0 ? rawReps : 1,
+      fsrs_lapses: rawLapses,
+      last_review_date: lastDate,
+      is_new: false,
+    };
+  }
+
+  const passed = toNonNegInt(c.passed_count);
+  if (passed > 0 || validIvl > 1) {
+    const fallbackStab = LEGACY_INTERVALS[Math.min(passed, LEGACY_INTERVALS.length - 1)] || 1;
+    const stab = Math.max(1, validIvl > 1 ? validIvl : fallbackStab);
+    const diff = clampNum(5.5 - Math.min(passed, 5) * 0.3, 1.0, 10.0);
+    const reps = Math.max(passed, validIvl > 1 ? 1 : 0);
+    let lastDate = completedDate;
+    if (nextReviewDate && validIvl > 0) {
+      const inferred = shiftIsoDate(nextReviewDate, -Math.round(validIvl));
+      lastDate = completedDate && inferred < completedDate ? completedDate : inferred;
+    }
+    return {
+      fsrs_stability: round2(stab),
+      fsrs_difficulty: round2(diff),
+      fsrs_reps: reps,
+      fsrs_lapses: 0,
+      last_review_date: lastDate,
+      is_new: false,
+    };
+  }
+
+  return {
+    fsrs_stability: 0,
+    fsrs_difficulty: 0,
+    fsrs_reps: 0,
+    fsrs_lapses: 0,
+    last_review_date: "",
+    is_new: true,
+  };
+}
+
+/**
+ * Preview next FSRS-5 state and interval_days for all 4 ratings (1=Again, 2=Hard, 3=Good, 4=Easy).
+ */
+export function previewFsrsIntervals(card, today) {
+  const c = isPlainObj(card) ? card : {};
+  const todayStr = typeof today === "string" && ISO_DATE_RE.test(today.trim())
+    ? today.trim()
+    : new Date().toISOString().slice(0, 10);
+  const st = initFsrsState(c);
+  const d0Easy = fsrsInitialDifficulty(4);
+
+  const rawByRating = {};
+  for (const g of [1, 2, 3, 4]) {
+    let nextS;
+    let nextD;
+    if (st.is_new) {
+      nextS = clampNum(FSRS_W[g - 1], 0.1, 3650);
+      nextD = fsrsInitialDifficulty(g);
+    } else {
+      const baseDate = st.last_review_date || (typeof c.completed_date === "string" ? c.completed_date.trim() : "") || todayStr;
+      const elapsed = Math.max(0, daysBetweenIsoDates(baseDate, todayStr));
+      const retrievability = Math.pow(1 + FSRS_FACTOR * (elapsed / st.fsrs_stability), FSRS_DECAY);
+      const deltaD = -FSRS_W[6] * (g - 3);
+      const dPrime = st.fsrs_difficulty + deltaD * ((10 - st.fsrs_difficulty) / 9);
+      nextD = clampNum(FSRS_W[7] * d0Easy + (1 - FSRS_W[7]) * dPrime, 1.0, 10.0);
+
+      if (g === 1) {
+        const sForget =
+          FSRS_W[11] *
+          Math.pow(st.fsrs_difficulty, -FSRS_W[12]) *
+          (Math.pow(st.fsrs_stability + 1, FSRS_W[13]) - 1) *
+          Math.exp(FSRS_W[14] * (1 - retrievability));
+        nextS = clampNum(Math.min(st.fsrs_stability, sForget), 0.1, 3650);
+      } else if (elapsed === 0) {
+        nextS = clampNum(
+          st.fsrs_stability * Math.exp(FSRS_W[17] * (g - 3 + FSRS_W[18])),
+          0.1,
+          3650
+        );
+      } else {
+        const modifier = g === 2 ? FSRS_W[15] : (g === 4 ? FSRS_W[16] : 1);
+        const growth =
+          Math.exp(FSRS_W[8]) *
+          (11 - st.fsrs_difficulty) *
+          Math.pow(st.fsrs_stability, -FSRS_W[9]) *
+          (Math.exp(FSRS_W[10] * (1 - retrievability)) - 1) *
+          modifier;
+        nextS = clampNum(st.fsrs_stability * (1 + Math.max(0, growth)), 0.1, 3650);
+      }
+    }
+    rawByRating[g] = {
+      fsrs_stability: round2(nextS),
+      fsrs_difficulty: round2(nextD),
+    };
+  }
+
+  const hardDays = clampNum(Math.round(rawByRating[2].fsrs_stability), 1, FSRS_MAX_INTERVAL);
+  const goodDays = clampNum(Math.max(Math.round(rawByRating[3].fsrs_stability), hardDays), 1, FSRS_MAX_INTERVAL);
+  const easyDays = clampNum(Math.max(Math.round(rawByRating[4].fsrs_stability), goodDays), 1, FSRS_MAX_INTERVAL);
+  const daysMap = { 1: 1, 2: hardDays, 3: goodDays, 4: easyDays };
+
+  const out = {};
+  for (const g of [1, 2, 3, 4]) {
+    const stab = rawByRating[g].fsrs_stability;
+    const graduated = g >= 2 && stab >= FSRS_GRADUATE_STABILITY;
+    const intervalDays = daysMap[g];
+    out[g] = {
+      rating: g,
+      fsrs_stability: stab,
+      fsrs_difficulty: rawByRating[g].fsrs_difficulty,
+      interval_days: intervalDays,
+      graduated,
+      next_review_date: graduated ? "" : shiftIsoDate(todayStr, intervalDays),
+    };
+  }
+  return out;
+}
+
+/**
+ * Schedule a review card after a user rating (1=Again, 2=Hard, 3=Good, 4=Easy).
+ * Returns a new card object with strictly incremented fsrs_reps and monotonic updated_at.
+ */
+export function scheduleFsrsCard(card, rating, today, nowIso) {
+  const g = Number(rating);
+  if (!Number.isInteger(g) || g < 1 || g > 4) {
+    throw new RangeError(`Invalid FSRS rating: ${rating} (expected 1..4)`);
+  }
+  const c = isPlainObj(card) ? card : {};
+  const todayStr = typeof today === "string" && ISO_DATE_RE.test(today.trim())
+    ? today.trim()
+    : new Date().toISOString().slice(0, 10);
+  const st = initFsrsState(c);
+  const step = previewFsrsIntervals(c, todayStr)[g];
+  const prevPassed = toNonNegInt(c.passed_count);
+  return {
+    ...c,
+    fsrs_stability: step.fsrs_stability,
+    fsrs_difficulty: step.fsrs_difficulty,
+    fsrs_reps: st.fsrs_reps + 1,
+    fsrs_lapses: st.fsrs_lapses + (g === 1 ? 1 : 0),
+    last_review_date: todayStr,
+    interval_days: step.interval_days,
+    passed_count: g === 1 ? 0 : prevPassed + 1,
+    archived: step.graduated,
+    next_review_date: step.next_review_date,
+    updated_at: nextMonotonicIsoString(c.updated_at, nowIso),
+  };
+}
+
+/**
+ * Manually archive a review card while preserving FSRS metrics and monotonic updated_at.
+ */
+export function archiveReviewCard(card, _today, nowIso) {
+  const c = isPlainObj(card) ? card : {};
+  const st = initFsrsState(c);
+  return {
+    ...c,
+    fsrs_stability: st.fsrs_stability,
+    fsrs_difficulty: st.fsrs_difficulty,
+    fsrs_reps: st.fsrs_reps,
+    fsrs_lapses: st.fsrs_lapses,
+    last_review_date: st.last_review_date,
+    archived: true,
+    next_review_date: "",
+    updated_at: nextMonotonicIsoString(c.updated_at, nowIso),
+  };
+}
+
+/**
+ * Re-queue an archived or mastered card for immediate relearning without reducing fsrs_reps.
+ */
+export function relearnReviewCard(card, today, nowIso) {
+  const c = isPlainObj(card) ? card : {};
+  const todayStr = typeof today === "string" && ISO_DATE_RE.test(today.trim())
+    ? today.trim()
+    : new Date().toISOString().slice(0, 10);
+  const st = initFsrsState(c);
+  return {
+    ...c,
+    fsrs_stability: st.is_new ? 0 : round2(Math.min(st.fsrs_stability, 1)),
+    fsrs_difficulty: st.fsrs_difficulty,
+    fsrs_reps: st.fsrs_reps,
+    fsrs_lapses: st.fsrs_lapses,
+    last_review_date: st.last_review_date,
+    archived: false,
+    passed_count: 0,
+    interval_days: 1,
+    next_review_date: todayStr,
+    updated_at: nextMonotonicIsoString(c.updated_at, nowIso),
+  };
+}
+
+export function getEffectiveReviewReps(card) {
+  if (!isPlainObj(card)) return 0;
+  return Math.max(toNonNegInt(card.fsrs_reps), toNonNegInt(card.passed_count));
+}
+
+function hasFsrsMetrics(card) {
+  if (!isPlainObj(card)) return false;
+  return toNonNegInt(card.fsrs_reps) > 0 || Number(card.fsrs_stability) > 0;
+}
+
+/**
+ * Compare two versions of the same review card for cross-device conflict resolution.
+ * Returns >0 if incoming wins, <0 if existing wins, 0 if tied.
+ * Priority: monotonic fsrs_reps (effective reps) -> updated_at -> legacy fallback.
+ */
+export function compareReviewCards(existing, incoming) {
+  const hasExisting = isPlainObj(existing);
+  const hasIncoming = isPlainObj(incoming);
+  if (!hasExisting && !hasIncoming) return 0;
+  if (!hasExisting) return 1;
+  if (!hasIncoming) return -1;
+
+  const existingReps = getEffectiveReviewReps(existing);
+  const incomingReps = getEffectiveReviewReps(incoming);
+  if (incomingReps !== existingReps) {
+    return incomingReps > existingReps ? 1 : -1;
+  }
+
+  const existingTs = parseTs(existing.updated_at);
+  const incomingTs = parseTs(incoming.updated_at);
+  if (incomingTs !== existingTs) {
+    return incomingTs > existingTs ? 1 : -1;
+  }
+
+  const existingArch = Boolean(existing.archived);
+  const incomingArch = Boolean(incoming.archived);
+  if (incomingArch !== existingArch) {
+    return incomingArch ? 1 : -1;
+  }
+
+  const existingFsrs = hasFsrsMetrics(existing);
+  const incomingFsrs = hasFsrsMetrics(incoming);
+  if (incomingFsrs !== existingFsrs) {
+    return incomingFsrs ? 1 : -1;
+  }
+
+  const existingPassed = toNonNegInt(existing.passed_count);
+  const incomingPassed = toNonNegInt(incoming.passed_count);
+  if (incomingPassed !== existingPassed) {
+    return incomingPassed > existingPassed ? 1 : -1;
+  }
+
+  return 0;
+}
+
+export function mergeReviewCard(existing, incoming) {
+  return compareReviewCards(existing, incoming) > 0 ? incoming : existing;
+}
+
+export function mergeReviewCardLists(baseList, incomingList) {
+  const map = new Map();
+  for (const item of Array.isArray(baseList) ? baseList : []) {
+    if (isPlainObj(item) && item.id) {
+      map.set(String(item.id), item);
+    }
+  }
+  for (const item of Array.isArray(incomingList) ? incomingList : []) {
+    if (!isPlainObj(item) || !item.id) continue;
+    const id = String(item.id);
+    const prev = map.get(id);
+    if (!prev || compareReviewCards(prev, item) > 0) {
+      map.set(id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Escape a field for Anki UTF-8 HTML-mode TSV import.
+ * Neutralizes tabs, converts newlines to <br>, and escapes &, <, >.
+ */
+export function escapeAnkiTsvField(value) {
+  return String(value ?? "")
+    .replace(/[&<>]/g, (ch) => (ch === "&" ? "&amp;" : (ch === "<" ? "&lt;" : "&gt;")))
+    .replace(/\t+/g, " ")
+    .replace(/\r\n|\r|\n/g, "<br>")
+    .trim();
+}
+
+/**
+ * Build an Anki-ready UTF-8 TSV string (no BOM so #separator:tab starts at byte 0).
+ * Columns: Front \t Back \t Tags
+ */
+export function buildAnkiTsv(cards) {
+  const rows = [];
+  for (const card of Array.isArray(cards) ? cards : []) {
+    if (!isPlainObj(card)) continue;
+    const prompt = String(card.prompt || "").trim();
+    const reference = String(card.reference || "").trim();
+    if (!prompt && !reference) continue;
+
+    const isJp = card.kind === "jp";
+    const isEssay = !isJp && (card.writing_mode === "essay" || String(card.id || "").startsWith("en_essay_"));
+    const jpLevelMatch = isJp ? String(card.japanese_level || "").match(/N[1-5]/i) : null;
+    const jpLevelTag = jpLevelMatch ? jpLevelMatch[0].toUpperCase() : "";
+
+    const badge = isJp
+      ? (jpLevelTag ? `[日语·${jpLevelTag}]` : "[日语]")
+      : (isEssay ? "[英语·写作]" : "[英语]");
+    const frontPrompt = escapeAnkiTsvField(prompt || "（无题目）");
+    const front = `${badge} ${frontPrompt}`;
+
+    const refEsc = escapeAnkiTsvField(reference || String(card.user_draft || "").trim());
+    const hintEsc = escapeAnkiTsvField(card.hint_note || "");
+    const back = hintEsc
+      ? `${refEsc}<br><small>提示：${hintEsc}</small>`
+      : refEsc;
+
+    const tagParts = ["daily-brief", isJp ? "jp" : "en"];
+    if (jpLevelTag) tagParts.push(jpLevelTag.toLowerCase());
+    if (isEssay) tagParts.push("essay");
+    const tags = tagParts.join(" ");
+
+    rows.push(`${front}\t${back}\t${tags}`);
+  }
+
+  if (!rows.length) {
+    return { tsv: "", count: 0 };
+  }
+  const header = [
+    "#separator:tab",
+    "#html:true",
+    "#tags column:3",
+  ];
+  return {
+    tsv: `${header.join("\n")}\n${rows.join("\n")}\n`,
+    count: rows.length,
+  };
+}

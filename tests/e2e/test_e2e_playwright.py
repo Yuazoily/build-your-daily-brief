@@ -774,3 +774,102 @@ class PlaywrightE2ETests(unittest.TestCase):
             self.assertIn("sources", exported)
             self.assertIsInstance(exported["sources"], list)
             self.assertGreater(len(exported["sources"]), 0)
+
+    def test_review_fsrs_rating_ai_highlight_archive_and_anki_export(self) -> None:
+        seed_cards = [
+            {
+                "id": "en_fsrs_e2e",
+                "kind": "en",
+                "source_date": "2026-12-20",
+                "prompt": "虽然工具很方便，\t手写笔记仍有助于记忆。\n请回译。",
+                "reference": "Although tools are convenient, handwritten notes still help memory.",
+                "hint_note": "Although + clause, ... still ...",
+                "user_draft": "Although tools help, writing helps.",
+                "completed_date": "2026-12-20",
+                "next_review_date": DEMO_DATE,
+                "interval_days": 3,
+                "passed_count": 2,
+                "archived": False,
+            },
+            {
+                "id": "jp_fsrs_e2e",
+                "kind": "jp",
+                "japanese_level": "N5-starter",
+                "source_date": "2026-12-21",
+                "prompt": "我每天在图书馆学习日语。",
+                "reference": "毎日図書館で日本語を勉強します。",
+                "hint_note": "場所 + で / 宾语 + を",
+                "user_draft": "図書館で勉強します。",
+                "completed_date": "2026-12-21",
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+            },
+        ]
+        for vp_name, width, height in (("desktop", 1440, 900), ("mobile", 390, 844)):
+            with self.subTest(viewport=vp_name):
+                with self._open_page(width=width, height=height) as page:
+                    page.evaluate(
+                        "(cards) => { localStorage.setItem('db_study_history_v1', JSON.stringify(cards)); }",
+                        seed_cards,
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.locator('.nav-button[data-tab="review"]').click()
+
+                    en_card = page.locator('.review-card[data-review-id="en_fsrs_e2e"]')
+                    en_card.wait_for(state="visible", timeout=5000)
+                    self.assertIn("稳定度", en_card.locator(".meta-line").inner_text())
+                    self.assertEqual(en_card.locator(".fsrs-btn").count(), 4)
+                    self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:review-fsrs")
+
+                    if vp_name == "desktop":
+                        # 1) AI grader zero-bug -> soft highlight on Good (3) / Easy (4)
+                        en_card.locator("textarea.draft-box").fill(
+                            "Although tools are convenient, handwritten notes still help memory."
+                        )
+                        en_card.get_by_role("button", name="AI 拆骨批改").click()
+                        en_card.locator(".fsrs-rec-hint").wait_for(state="visible", timeout=5000)
+                        self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="3"]').get_attribute("class") or "")
+                        self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="4"]').get_attribute("class") or "")
+                        self.assertNotIn("is-recommended", en_card.locator('[data-fsrs-rating="1"]').get_attribute("class") or "")
+
+                        # 2) AI grader with bug -> soft highlight on Again (1) / Hard (2)
+                        en_card.locator("textarea.draft-box").fill("although tools help")
+                        en_card.get_by_role("button", name="AI 拆骨批改").click()
+                        en_card.locator('[data-fsrs-rating="1"].is-recommended').wait_for(state="visible", timeout=5000)
+                        self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="2"]').get_attribute("class") or "")
+                        self.assertNotIn("is-recommended", en_card.locator('[data-fsrs-rating="3"]').get_attribute("class") or "")
+
+                        # 3) Anki TSV download escapes tabs and newlines cleanly
+                        with page.expect_download() as dl_info:
+                            page.locator("#export-anki-tsv").click()
+                        tsv_text = Path(dl_info.value.path()).read_text(encoding="utf-8")
+                        self.assertTrue(tsv_text.startswith("#separator:tab\n#html:true\n#tags column:3\n"))
+                        tsv_rows = tsv_text.strip().split("\n")[3:]
+                        self.assertEqual(len(tsv_rows), 2)
+                        self.assertEqual(len(tsv_rows[0].split("\t")), 3)
+                        self.assertIn("[英语]", tsv_rows[0])
+                        self.assertIn("<br>", tsv_rows[0])
+                        self.assertIn("[日语·N5]", tsv_rows[1])
+
+                        # 4) Rating Good updates FSRS state and removes card from today's due queue
+                        en_card.locator('[data-fsrs-rating="3"]').click()
+                        self.assertEqual(page.locator('.review-card[data-review-id="en_fsrs_e2e"]').count(), 0)
+                        after_rate = page.evaluate(
+                            "() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]').find(c => c.id === 'en_fsrs_e2e')"
+                        )
+                        self.assertEqual(after_rate["fsrs_reps"], 3)
+                        self.assertGreater(after_rate["fsrs_stability"], 3)
+                        self.assertGreater(after_rate["interval_days"], 3)
+
+                        # 5) Manual archive & relearn on JP card
+                        jp_card = page.locator('.review-card[data-review-id="jp_fsrs_e2e"]')
+                        jp_card.get_by_role("button", name="归档").click()
+                        self.assertEqual(page.locator('.review-card[data-review-id="jp_fsrs_e2e"]').count(), 0)
+                        hist_box = page.locator("#review-history-box")
+                        if hist_box.get_attribute("open") is None:
+                            hist_box.locator("summary").click()
+                        jp_hist_row = page.locator(".review-history-row", has_text="我每天在图书馆学习日语。")
+                        jp_hist_row.get_by_role("button", name="重学").click()
+                        page.locator('.review-card[data-review-id="jp_fsrs_e2e"]').wait_for(state="visible", timeout=3000)

@@ -830,10 +830,95 @@ p { text-wrap: pretty; }
 
 .review-history-row {
   padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   font-size: 13px;
+}
+
+.review-history-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.review-row-action {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.fsrs-rec-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.fsrs-rating-bar {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fsrs-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.fsrs-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fsrs-interval {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.fsrs-again { border-color: var(--err-border); color: var(--err-ink); }
+.fsrs-hard { border-color: var(--warn-border); color: var(--warn-ink); }
+.fsrs-good { border-color: var(--ok-border); color: var(--ok-ink); }
+.fsrs-easy { border-color: var(--accent-border); color: var(--accent); }
+
+.fsrs-again.is-recommended {
+  background: var(--err-bg);
+  box-shadow: 0 0 0 2px var(--err-border);
+}
+.fsrs-hard.is-recommended {
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 2px var(--warn-border);
+}
+.fsrs-good.is-recommended {
+  background: var(--ok-bg);
+  box-shadow: 0 0 0 2px var(--ok-border);
+}
+.fsrs-easy.is-recommended {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-border);
+}
+
+@media (max-width: 640px) {
+  .fsrs-rating-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .review-history-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 .backup-bar {

@@ -249,6 +249,7 @@ class SiteRenderingTests(unittest.TestCase):
             self.assertIn("cursorDate = addDays(cursorDate, -1)", app_js)
             self.assertIn("pruneEphemeralStorage", app_js)
             self.assertIn('id="export-study-data"', html)
+            self.assertIn('id="export-anki-tsv"', html)
             self.assertIn('id="import-study-file"', html)
             self.assertNotIn("T00:00:00", app_js)
             self.assertIn("blind-check-box", html)
@@ -542,18 +543,20 @@ class SiteRenderingTests(unittest.TestCase):
         from digest_app.local_site import SYNC_MERGE_IIFE_JS
 
         iife_script = SYNC_MERGE_IIFE_JS
+        verify_script = (
+            iife_script
+            + '\nconst assert = require("node:assert/strict");'
+            + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.mergeDailyProgress, "function");'
+            + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.previewFsrsIntervals, "function");'
+            + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.scheduleFsrsCard, "function");'
+            + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.compareReviewCards, "function");'
+            + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.buildAnkiTsv, "function");'
+            + '\nconst res = globalThis.__SYNC_MERGE__.computeEnInputProgress({listenDone: 4, listenTotal: 4, blankDone: 0, listeningBlanks: [], readDone: 4, readTotal: 4});'
+            + '\nassert.equal(res.allDone, true);'
+        )
         node_check = subprocess.run(
-            [
-                "node",
-                "-e",
-                (
-                    iife_script
-                    + '\nconst assert = require("node:assert/strict");'
-                    + '\nassert.equal(typeof globalThis.__SYNC_MERGE__.mergeDailyProgress, "function");'
-                    + '\nconst res = globalThis.__SYNC_MERGE__.computeEnInputProgress({listenDone: 4, listenTotal: 4, blankDone: 0, listeningBlanks: [], readDone: 4, readTotal: 4});'
-                    + '\nassert.equal(res.allDone, true);'
-                ),
-            ],
+            ["node", "-"],
+            input=verify_script,
             cwd=PROJECT_DIR,
             capture_output=True,
             text=True,

@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS review_cards (
   japanese_level TEXT NOT NULL DEFAULT '',
   writing_mode TEXT NOT NULL DEFAULT '',
   scenario_text TEXT NOT NULL DEFAULT '',
+  fsrs_stability REAL NOT NULL DEFAULT 0,
+  fsrs_difficulty REAL NOT NULL DEFAULT 0,
+  fsrs_reps INTEGER NOT NULL DEFAULT 0,
+  fsrs_lapses INTEGER NOT NULL DEFAULT 0,
+  last_review_date TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, id)
 );

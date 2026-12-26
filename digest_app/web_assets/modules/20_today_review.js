@@ -497,16 +497,43 @@
       }
       return todayStudyDataCache;
     }
+    function nextCardUpdatedAt(prevUpdatedAt) {
+      const prevMs = window.__SYNC_MERGE__?.parseTs
+        ? window.__SYNC_MERGE__.parseTs(prevUpdatedAt)
+        : (prevUpdatedAt ? Date.parse(prevUpdatedAt) : 0);
+      const nextMs = Number.isFinite(prevMs) && prevMs > 0
+        ? Math.max(Date.now(), prevMs + 1)
+        : Date.now();
+      return new Date(nextMs).toISOString();
+    }
     function upsertStudyHistory(entry, persistCloud = true) {
       const list = loadJSON(historyKey, []);
       const arr = Array.isArray(list) ? list : [];
       const idx = arr.findIndex((item) => item && item.id === entry.id);
       let savedEntry;
       if (idx >= 0) {
-        savedEntry = { ...arr[idx], ...entry };
+        const prev = arr[idx] || {};
+        savedEntry = {
+          ...prev,
+          ...entry,
+          fsrs_stability: entry.fsrs_stability !== undefined ? entry.fsrs_stability : Number(prev.fsrs_stability || 0),
+          fsrs_difficulty: entry.fsrs_difficulty !== undefined ? entry.fsrs_difficulty : Number(prev.fsrs_difficulty || 0),
+          fsrs_reps: entry.fsrs_reps !== undefined ? entry.fsrs_reps : Number(prev.fsrs_reps || 0),
+          fsrs_lapses: entry.fsrs_lapses !== undefined ? entry.fsrs_lapses : Number(prev.fsrs_lapses || 0),
+          last_review_date: entry.last_review_date !== undefined ? entry.last_review_date : String(prev.last_review_date || ""),
+          updated_at: entry.updated_at || nextCardUpdatedAt(prev.updated_at),
+        };
         arr[idx] = savedEntry;
       } else {
-        savedEntry = { ...entry };
+        savedEntry = {
+          fsrs_stability: 0,
+          fsrs_difficulty: 0,
+          fsrs_reps: 0,
+          fsrs_lapses: 0,
+          last_review_date: "",
+          ...entry,
+          updated_at: entry.updated_at || nextCardUpdatedAt(""),
+        };
         arr.push(savedEntry);
       }
       saveJSON(historyKey, arr);
@@ -520,12 +547,17 @@
     let loadingAllArchived = false;
 
     function mergeHistoryLists(localList, incomingList) {
+      if (window.__SYNC_MERGE__?.mergeReviewCardLists) {
+        return window.__SYNC_MERGE__.mergeReviewCardLists(localList, incomingList);
+      }
       const histMap = new Map();
       (Array.isArray(localList) ? localList : []).forEach((it) => { if (it && it.id) histMap.set(it.id, it); });
       (Array.isArray(incomingList) ? incomingList : []).forEach((it) => {
         if (!it || !it.id) return;
         const prev = histMap.get(it.id);
-        if (!prev || (!prev.archived && (it.archived || (it.passed_count || 0) >= (prev.passed_count || 0)))) {
+        const prevReps = Math.max(Number(prev?.fsrs_reps || 0), Number(prev?.passed_count || 0));
+        const nextReps = Math.max(Number(it.fsrs_reps || 0), Number(it.passed_count || 0));
+        if (!prev || nextReps > prevReps || (nextReps === prevReps && (it.archived || !prev.archived))) {
           histMap.set(it.id, it);
         }
       });
@@ -586,9 +618,24 @@
           card.className = "review-card";
           card.dataset.reviewId = item.id;
 
+          const fsrsApi = window.__SYNC_MERGE__;
+          const fsrsState = fsrsApi?.initFsrsState
+            ? fsrsApi.initFsrsState(item)
+            : {
+                fsrs_stability: Number(item.fsrs_stability || 0),
+                fsrs_difficulty: Number(item.fsrs_difficulty || 0),
+                fsrs_reps: Number(item.fsrs_reps || item.passed_count || 0),
+                fsrs_lapses: Number(item.fsrs_lapses || 0),
+                is_new: !(Number(item.fsrs_reps || 0) > 0 || Number(item.fsrs_stability || 0) > 0 || Number(item.passed_count || 0) > 0),
+              };
+          const stabLabel = fsrsState.is_new
+            ? "新卡"
+            : `稳定度 ${fsrsState.fsrs_stability >= 10 ? Math.round(fsrsState.fsrs_stability) : fsrsState.fsrs_stability.toFixed(1)} 天`;
+          const lapseLabel = fsrsState.fsrs_lapses > 0 ? ` · 遗忘 ${fsrsState.fsrs_lapses} 次` : "";
+
           const meta = document.createElement("p");
           meta.className = "meta-line";
-          meta.textContent = `${item.kind === "jp" ? "中译日回译" : "中译英回译"} · 学于 ${item.completed_date} · 第 ${(item.passed_count || 0) + 1} 轮`;
+          meta.textContent = `${item.kind === "jp" ? "中译日回译" : "中译英回译"} · 学于 ${item.completed_date} · 第 ${fsrsState.fsrs_reps + 1} 轮 · ${stabLabel}${lapseLabel}`;
 
           const promptWrap = document.createElement("div");
           promptWrap.className = "prompt-stage";
@@ -633,6 +680,65 @@
           const gradeWrap = document.createElement("div");
           gradeWrap.className = "grade-result";
           gradeWrap.hidden = true;
+
+          const preview = fsrsApi?.previewFsrsIntervals
+            ? fsrsApi.previewFsrsIntervals(item, RUN_DATE)
+            : {
+                1: { interval_days: 1, graduated: false },
+                2: { interval_days: 1, graduated: false },
+                3: { interval_days: 3, graduated: false },
+                4: { interval_days: 7, graduated: false },
+              };
+
+          const recHint = document.createElement("p");
+          recHint.className = "fsrs-rec-hint";
+          recHint.hidden = true;
+
+          const ratingBar = document.createElement("div");
+          ratingBar.className = "fsrs-rating-bar";
+          const ratingBtns = [];
+          const ratingSpecs = [
+            { rating: 1, label: "忘了 Again", cls: "fsrs-again" },
+            { rating: 2, label: "吃力 Hard", cls: "fsrs-hard" },
+            { rating: 3, label: "记住了 Good", cls: "fsrs-good" },
+            { rating: 4, label: "秒答 Easy", cls: "fsrs-easy" },
+          ];
+          ratingSpecs.forEach(({ rating, label, cls }) => {
+            const step = preview[rating] || { interval_days: 1, graduated: false };
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = `tool-toggle fsrs-btn ${cls}`;
+            btn.dataset.fsrsRating = String(rating);
+            const lblSpan = document.createElement("span");
+            lblSpan.className = "fsrs-label";
+            lblSpan.textContent = label;
+            const ivlSpan = document.createElement("small");
+            ivlSpan.className = "fsrs-interval";
+            ivlSpan.textContent = step.graduated ? "(毕业✓)" : `(${step.interval_days}天)`;
+            btn.appendChild(lblSpan);
+            btn.appendChild(ivlSpan);
+            btn.addEventListener("click", () => {
+              const latestDraft = (box.value || "").trim();
+              const baseCard = latestDraft ? { ...item, user_draft: latestDraft } : item;
+              const updated = fsrsApi?.scheduleFsrsCard
+                ? fsrsApi.scheduleFsrsCard(baseCard, rating, RUN_DATE)
+                : {
+                    ...baseCard,
+                    passed_count: rating === 1 ? 0 : (item.passed_count || 0) + 1,
+                    fsrs_reps: (fsrsState.fsrs_reps || 0) + 1,
+                    fsrs_lapses: (fsrsState.fsrs_lapses || 0) + (rating === 1 ? 1 : 0),
+                    last_review_date: RUN_DATE,
+                    interval_days: step.interval_days,
+                    archived: Boolean(step.graduated),
+                    next_review_date: step.graduated ? "" : addDays(RUN_DATE, step.interval_days),
+                    updated_at: nextCardUpdatedAt(item.updated_at),
+                  };
+              upsertStudyHistory(updated);
+              renderReviewQueue();
+            });
+            ratingBtns.push(btn);
+            ratingBar.appendChild(btn);
+          });
 
           const actions = document.createElement("div");
           actions.className = "action-row";
@@ -681,6 +787,16 @@
                 japaneseWeek: payload.japanese_week,
                 japaneseLevel: payload.japanese_level,
               });
+              const resBugs = Array.isArray(resp.result?.bugs) ? resp.result.bugs : [];
+              const isZeroBug = Boolean(resp.result?.is_zero_bug) && resBugs.length === 0;
+              const recSet = isZeroBug ? new Set(["3", "4"]) : new Set(["1", "2"]);
+              ratingBtns.forEach((b) => {
+                b.classList.toggle("is-recommended", recSet.has(b.dataset.fsrsRating));
+              });
+              recHint.hidden = false;
+              recHint.textContent = isZeroBug
+                ? "AI 判定零硬伤：推荐点「记住了 Good / 秒答 Easy」（可自由选择任意档位）"
+                : "AI 拆出硬伤：推荐点「忘了 Again / 吃力 Hard」（可自由选择任意档位）";
             } catch (err) {
               renderGradeError(gradeWrap, err?.message || "批改请求失败");
             } finally {
@@ -689,47 +805,27 @@
             }
           });
 
-          const passBtn = document.createElement("button");
-          passBtn.type = "button";
-          passBtn.className = "tool-toggle";
-          passBtn.textContent = "零报错通过 ✓";
-          passBtn.addEventListener("click", () => {
-            const intervals = [1, 3, 7, 14, 30];
-            const nextCount = (item.passed_count || 0) + 1;
-            const graduated = nextCount >= intervals.length;
-            const days = intervals[Math.min(nextCount, intervals.length - 1)];
-            upsertStudyHistory({
-              id: item.id,
-              passed_count: nextCount,
-              archived: graduated,
-              interval_days: days,
-              next_review_date: graduated ? "" : addDays(RUN_DATE, days),
-            });
-            renderReviewQueue();
-          });
-
-          const retryBtn = document.createElement("button");
-          retryBtn.type = "button";
-          retryBtn.className = "tool-toggle";
-          retryBtn.textContent = "没想起，明天再练";
-          retryBtn.addEventListener("click", () => {
-            upsertStudyHistory({
-              id: item.id,
-              passed_count: 0,
-              interval_days: 1,
-              next_review_date: addDays(RUN_DATE, 1),
-            });
+          const archiveBtn = document.createElement("button");
+          archiveBtn.type = "button";
+          archiveBtn.className = "tool-toggle";
+          archiveBtn.textContent = "归档";
+          archiveBtn.addEventListener("click", () => {
+            const archivedCard = fsrsApi?.archiveReviewCard
+              ? fsrsApi.archiveReviewCard(item, RUN_DATE)
+              : { ...item, archived: true, next_review_date: "", updated_at: nextCardUpdatedAt(item.updated_at) };
+            upsertStudyHistory(archivedCard);
             renderReviewQueue();
           });
 
           actions.appendChild(gradeBtn);
-          actions.appendChild(passBtn);
-          actions.appendChild(retryBtn);
+          actions.appendChild(archiveBtn);
 
           card.appendChild(meta);
           card.appendChild(promptWrap);
           card.appendChild(box);
           card.appendChild(actions);
+          card.appendChild(recHint);
+          card.appendChild(ratingBar);
           card.appendChild(gradeWrap);
           card.appendChild(details);
           listFrag.appendChild(card);
@@ -757,10 +853,34 @@
             if (item.archived) archivedShown += 1;
             const row = document.createElement("div");
             row.className = "review-history-row";
+            const fsrsApi = window.__SYNC_MERGE__;
+            const st = fsrsApi?.initFsrsState
+              ? fsrsApi.initFsrsState(item)
+              : { fsrs_stability: Number(item.fsrs_stability || 0), fsrs_reps: Number(item.fsrs_reps || item.passed_count || 0), is_new: !(Number(item.fsrs_stability || 0) > 0) };
+            const stabPart = st.is_new ? "新卡" : `稳定度 ${st.fsrs_stability >= 10 ? Math.round(st.fsrs_stability) : st.fsrs_stability.toFixed(1)} 天`;
             const statusText = item.archived
-              ? "已掌握毕业 ✓"
-              : `下次复习：${item.next_review_date || "待定"}`;
-            row.textContent = `[${item.completed_date}] ${item.kind === "jp" ? "日语" : "英语"}：${item.prompt}（${statusText}）`;
+              ? `已掌握归档 ✓ · ${stabPart}`
+              : `下次复习：${item.next_review_date || "待定"} · 第 ${st.fsrs_reps + 1} 轮 · ${stabPart}`;
+            const textSpan = document.createElement("span");
+            textSpan.className = "review-history-text";
+            textSpan.textContent = `[${item.completed_date}] ${item.kind === "jp" ? "日语" : "英语"}：${item.prompt}（${statusText}）`;
+            const toggleBtn = document.createElement("button");
+            toggleBtn.type = "button";
+            toggleBtn.className = "tool-toggle review-row-action";
+            toggleBtn.textContent = item.archived ? "重学" : "归档";
+            toggleBtn.addEventListener("click", () => {
+              const nextCard = item.archived
+                ? (fsrsApi?.relearnReviewCard
+                    ? fsrsApi.relearnReviewCard(item, RUN_DATE)
+                    : { ...item, archived: false, passed_count: 0, interval_days: 1, next_review_date: RUN_DATE, updated_at: nextCardUpdatedAt(item.updated_at) })
+                : (fsrsApi?.archiveReviewCard
+                    ? fsrsApi.archiveReviewCard(item, RUN_DATE)
+                    : { ...item, archived: true, next_review_date: "", updated_at: nextCardUpdatedAt(item.updated_at) });
+              upsertStudyHistory(nextCard);
+              renderReviewQueue();
+            });
+            row.appendChild(textSpan);
+            row.appendChild(toggleBtn);
             histFrag.appendChild(row);
           });
           if (!reviewArchivedExpanded && (archivedSkipped > 0 || cloudHasMoreArchived)) {
@@ -873,13 +993,32 @@
           entriesToSave.forEach((entry) => {
             const idx = arr.findIndex((it) => it && it.id === entry.id);
             if (idx >= 0) {
-              arr[idx] = { ...arr[idx], ...entry };
+              const prev = arr[idx] || {};
+              arr[idx] = {
+                ...prev,
+                ...entry,
+                fsrs_stability: Number(prev.fsrs_stability || 0),
+                fsrs_difficulty: Number(prev.fsrs_difficulty || 0),
+                fsrs_reps: Number(prev.fsrs_reps || 0),
+                fsrs_lapses: Number(prev.fsrs_lapses || 0),
+                last_review_date: String(prev.last_review_date || ""),
+                updated_at: nextCardUpdatedAt(prev.updated_at),
+              };
             } else {
-              arr.push({ ...entry });
+              arr.push({
+                fsrs_stability: 0,
+                fsrs_difficulty: 0,
+                fsrs_reps: 0,
+                fsrs_lapses: 0,
+                last_review_date: "",
+                ...entry,
+                updated_at: nextCardUpdatedAt(""),
+              });
             }
           });
           saveJSON(historyKey, arr);
-          syncToCloud({ action: "bulk_import", history: entriesToSave });
+          const pushedCards = entriesToSave.map((e) => arr.find((it) => it && it.id === e.id)).filter(Boolean);
+          syncToCloud({ action: "bulk_import", history: pushedCards });
         }
         const filled = drafts.filter(Boolean).length;
         if (jpList.length > 0 && drafts.every(Boolean)) {

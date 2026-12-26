@@ -66,7 +66,27 @@ def _build_sync_merge_iife(source: str) -> str:
     return (
         "(function(global){\n"
         f"{stripped}\n"
-        "global.__SYNC_MERGE__ = { parseTs: parseTs, mergeDailyProgress: mergeDailyProgress, computeEnInputProgress: computeEnInputProgress, computeEnBuilderProgress: computeEnBuilderProgress, gradeJpBuilderOrder: gradeJpBuilderOrder, computeToeflBandProfile: computeToeflBandProfile };\n"
+        "global.__SYNC_MERGE__ = { "
+        "parseTs: parseTs, "
+        "mergeDailyProgress: mergeDailyProgress, "
+        "computeEnInputProgress: computeEnInputProgress, "
+        "computeEnBuilderProgress: computeEnBuilderProgress, "
+        "gradeJpBuilderOrder: gradeJpBuilderOrder, "
+        "computeToeflBandProfile: computeToeflBandProfile, "
+        "shiftIsoDate: shiftIsoDate, "
+        "daysBetweenIsoDates: daysBetweenIsoDates, "
+        "initFsrsState: initFsrsState, "
+        "previewFsrsIntervals: previewFsrsIntervals, "
+        "scheduleFsrsCard: scheduleFsrsCard, "
+        "archiveReviewCard: archiveReviewCard, "
+        "relearnReviewCard: relearnReviewCard, "
+        "getEffectiveReviewReps: getEffectiveReviewReps, "
+        "compareReviewCards: compareReviewCards, "
+        "mergeReviewCard: mergeReviewCard, "
+        "mergeReviewCardLists: mergeReviewCardLists, "
+        "escapeAnkiTsvField: escapeAnkiTsvField, "
+        "buildAnkiTsv: buildAnkiTsv "
+        "};\n"
         '})(typeof window !== "undefined" ? window : globalThis);'
     )
 

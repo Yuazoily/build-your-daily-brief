@@ -1,4 +1,4 @@
-import { mergeDailyProgress } from "../_lib/sync_merge.js";
+import { compareReviewCards, mergeDailyProgress, parseTs } from "../_lib/sync_merge.js";
 import {
   checkSiteAccessToken,
   isAllowedOrigin,
@@ -63,6 +63,11 @@ const SCHEMA_STATEMENTS = [
     japanese_level TEXT NOT NULL DEFAULT '',
     writing_mode TEXT NOT NULL DEFAULT '',
     scenario_text TEXT NOT NULL DEFAULT '',
+    fsrs_stability REAL NOT NULL DEFAULT 0,
+    fsrs_difficulty REAL NOT NULL DEFAULT 0,
+    fsrs_reps INTEGER NOT NULL DEFAULT 0,
+    fsrs_lapses INTEGER NOT NULL DEFAULT 0,
+    last_review_date TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, id)
   )`,
@@ -76,6 +81,11 @@ const REVIEW_CARD_MIGRATIONS = [
   { col: "japanese_level", sql: "ALTER TABLE review_cards ADD COLUMN japanese_level TEXT NOT NULL DEFAULT ''" },
   { col: "writing_mode", sql: "ALTER TABLE review_cards ADD COLUMN writing_mode TEXT NOT NULL DEFAULT ''" },
   { col: "scenario_text", sql: "ALTER TABLE review_cards ADD COLUMN scenario_text TEXT NOT NULL DEFAULT ''" },
+  { col: "fsrs_stability", sql: "ALTER TABLE review_cards ADD COLUMN fsrs_stability REAL NOT NULL DEFAULT 0" },
+  { col: "fsrs_difficulty", sql: "ALTER TABLE review_cards ADD COLUMN fsrs_difficulty REAL NOT NULL DEFAULT 0" },
+  { col: "fsrs_reps", sql: "ALTER TABLE review_cards ADD COLUMN fsrs_reps INTEGER NOT NULL DEFAULT 0" },
+  { col: "fsrs_lapses", sql: "ALTER TABLE review_cards ADD COLUMN fsrs_lapses INTEGER NOT NULL DEFAULT 0" },
+  { col: "last_review_date", sql: "ALTER TABLE review_cards ADD COLUMN last_review_date TEXT NOT NULL DEFAULT ''" },
 ];
 
 // Ephemeral per-day practice rows safe to prune after retention window; never includes tasks, en_metrics, jp_metrics, or news_state.
@@ -273,14 +283,27 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
   const japaneseLevel = String(card?.japanese_level || "").trim().slice(0, 32);
   const writingMode = String(card?.writing_mode || "").trim().slice(0, 32);
   const scenarioText = String(card?.scenario_text || "").slice(0, 2000);
+  const rawStab = Number(card?.fsrs_stability ?? 0);
+  const fsrsStability = Number.isFinite(rawStab) && rawStab > 0 ? Math.min(3650, Math.round(rawStab * 100) / 100) : 0;
+  const rawDiff = Number(card?.fsrs_difficulty ?? 0);
+  const fsrsDifficulty = Number.isFinite(rawDiff) && rawDiff > 0 ? Math.min(10, Math.max(1, Math.round(rawDiff * 100) / 100)) : 0;
+  const rawReps = Number(card?.fsrs_reps ?? 0);
+  const fsrsReps = Number.isFinite(rawReps) && rawReps > 0 ? Math.floor(rawReps) : 0;
+  const rawLapses = Number(card?.fsrs_lapses ?? 0);
+  const fsrsLapses = Number.isFinite(rawLapses) && rawLapses > 0 ? Math.floor(rawLapses) : 0;
+  const rawLastReview = String(card?.last_review_date || "").trim().slice(0, 20);
+  const lastReviewDate = isValidDate(rawLastReview) ? rawLastReview : "";
+  const incomingTs = parseTs(card?.updated_at);
+  const updatedAtIso = incomingTs > 0 ? new Date(incomingTs).toISOString() : nowIso;
 
   return db
     .prepare(
       `INSERT OR REPLACE INTO review_cards (
         user_id, id, kind, source_date, prompt, reference, hint_note,
         user_draft, completed_date, next_review_date, interval_days,
-        passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+        fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       USER_ID,
@@ -300,12 +323,45 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
       japaneseLevel,
       writingMode,
       scenarioText,
-      nowIso
+      fsrsStability,
+      fsrsDifficulty,
+      fsrsReps,
+      fsrsLapses,
+      lastReviewDate,
+      updatedAtIso
     );
 }
 
 async function upsertReviewCard(db, card, nowIso) {
-  await prepareUpsertReviewCardStmt(db, card, nowIso).run();
+  const id = String(card?.id || "").trim().slice(0, 120);
+  const completedDate = String(card?.completed_date || "").trim().slice(0, 20);
+  if (!id || !completedDate) {
+    throw new Error("review card 缺少必需字段 id 或 completed_date。");
+  }
+  const existing = await db
+    .prepare(
+      `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
+              completed_date, next_review_date, interval_days, passed_count, archived,
+              japanese_week, japanese_level, writing_mode, scenario_text,
+              fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
+       FROM review_cards
+       WHERE user_id = ? AND id = ?`
+    )
+    .bind(USER_ID, id)
+    .first();
+
+  const incomingTs = parseTs(card?.updated_at);
+  const incomingWithTs = incomingTs > 0 ? card : { ...card, updated_at: nowIso };
+  if (existing && compareReviewCards(existing, incomingWithTs) < 0) {
+    return formatReviewCardRow(existing);
+  }
+  await prepareUpsertReviewCardStmt(db, incomingWithTs, nowIso).run();
+  return formatReviewCardRow({
+    ...incomingWithTs,
+    id,
+    completed_date: completedDate,
+    updated_at: incomingTs > 0 ? new Date(incomingTs).toISOString() : nowIso,
+  });
 }
 
 async function runStatementsInBatches(db, stmts) {
@@ -335,7 +391,13 @@ function formatReviewCardRow(row) {
     interval_days: Number(row.interval_days || 0),
     passed_count: Number(row.passed_count || 0),
     archived: Boolean(row.archived),
+    fsrs_stability: Number(row.fsrs_stability || 0),
+    fsrs_difficulty: Number(row.fsrs_difficulty || 0),
+    fsrs_reps: Number(row.fsrs_reps || 0),
+    fsrs_lapses: Number(row.fsrs_lapses || 0),
+    last_review_date: String(row.last_review_date || ""),
   };
+  if (row.updated_at) out.updated_at = String(row.updated_at);
   const jw = Number(row.japanese_week || 0);
   if (jw >= 1 && jw <= 4) out.japanese_week = jw;
   if (row.japanese_level) out.japanese_level = String(row.japanese_level);
@@ -437,7 +499,8 @@ export async function onRequestGet(context) {
           .prepare(
             `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                     completed_date, next_review_date, interval_days, passed_count, archived,
-                    japanese_week, japanese_level, writing_mode, scenario_text
+                    japanese_week, japanese_level, writing_mode, scenario_text,
+                    fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
              FROM review_cards
              WHERE user_id = ?
              ORDER BY completed_date ASC, id ASC`
@@ -483,7 +546,8 @@ export async function onRequestGet(context) {
         .prepare(
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
-                  japanese_week, japanese_level, writing_mode, scenario_text
+                  japanese_week, japanese_level, writing_mode, scenario_text,
+                  fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 0
            ORDER BY completed_date ASC, id ASC`
@@ -494,7 +558,8 @@ export async function onRequestGet(context) {
         .prepare(
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
-                  japanese_week, japanese_level, writing_mode, scenario_text
+                  japanese_week, japanese_level, writing_mode, scenario_text,
+                  fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 1
            ORDER BY completed_date DESC, id DESC
@@ -625,8 +690,8 @@ export async function onRequestPost(context) {
       if (!isPlainObject(body?.card)) {
         return jsonResponse({ ok: false, error: "card 必须是 JSON 对象。" }, 400);
       }
-      await upsertReviewCard(db, body.card, nowIso);
-      return jsonResponse({ ok: true });
+      const card = await upsertReviewCard(db, body.card, nowIso);
+      return jsonResponse({ ok: true, card });
     }
 
     if (action === "bulk_import") {
@@ -647,7 +712,9 @@ export async function onRequestPost(context) {
       const incomingHistory = Array.isArray(body?.history) ? body.history : [];
       if (incomingHistory.length) {
         const existingRes = await db
-          .prepare("SELECT id, passed_count, archived FROM review_cards WHERE user_id = ?")
+          .prepare(
+            "SELECT id, passed_count, archived, fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at FROM review_cards WHERE user_id = ?"
+          )
           .bind(USER_ID)
           .all();
         const existingMap = new Map();
@@ -655,20 +722,30 @@ export async function onRequestPost(context) {
           existingMap.set(row.id, {
             passed_count: Number(row.passed_count || 0),
             archived: Boolean(row.archived),
+            fsrs_stability: Number(row.fsrs_stability || 0),
+            fsrs_difficulty: Number(row.fsrs_difficulty || 0),
+            fsrs_reps: Number(row.fsrs_reps || 0),
+            fsrs_lapses: Number(row.fsrs_lapses || 0),
+            last_review_date: String(row.last_review_date || ""),
+            updated_at: String(row.updated_at || ""),
           });
         }
         for (const card of incomingHistory) {
           if (!isPlainObject(card) || !card.id || !card.completed_date) continue;
           const cardId = String(card.id).trim();
           const prev = existingMap.get(cardId);
-          const nextPassed = Math.max(0, Number(card.passed_count || 0) || 0);
-          const nextArchived = Boolean(card.archived);
-          if (
-            !prev ||
-            (!prev.archived && (nextArchived || nextPassed >= prev.passed_count))
-          ) {
+          if (!prev || compareReviewCards(prev, card) > 0) {
             batchStmts.push(prepareUpsertReviewCardStmt(db, card, nowIso));
-            existingMap.set(cardId, { passed_count: nextPassed, archived: nextArchived });
+            existingMap.set(cardId, {
+              passed_count: Math.max(0, Number(card.passed_count || 0) || 0),
+              archived: Boolean(card.archived),
+              fsrs_stability: Number(card.fsrs_stability || 0) || 0,
+              fsrs_difficulty: Number(card.fsrs_difficulty || 0) || 0,
+              fsrs_reps: Math.max(0, Number(card.fsrs_reps || 0) || 0),
+              fsrs_lapses: Math.max(0, Number(card.fsrs_lapses || 0) || 0),
+              last_review_date: String(card.last_review_date || ""),
+              updated_at: String(card.updated_at || nowIso),
+            });
           }
         }
       }

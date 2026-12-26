@@ -17,6 +17,19 @@ import {
   computeEnBuilderProgress,
   computeToeflBandProfile,
   gradeJpBuilderOrder,
+  shiftIsoDate,
+  daysBetweenIsoDates,
+  initFsrsState,
+  previewFsrsIntervals,
+  scheduleFsrsCard,
+  archiveReviewCard,
+  relearnReviewCard,
+  getEffectiveReviewReps,
+  compareReviewCards,
+  mergeReviewCard,
+  mergeReviewCardLists,
+  escapeAnkiTsvField,
+  buildAnkiTsv,
 } from "../functions/_lib/sync_merge.js";
 import { onRequestPost, onRequestGet } from "../functions/api/sync.js";
 
@@ -50,6 +63,10 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
           const [userId] = bindings;
           const cnt = cards.filter((c) => c.user_id === userId && Number(c.archived) === 1).length;
           return { cnt };
+        }
+        if (sql.includes("FROM review_cards") && sql.includes("AND id = ?")) {
+          const [userId, cardId] = bindings;
+          return cards.find((c) => c.user_id === userId && c.id === cardId) || null;
         }
         return null;
       },
@@ -169,12 +186,14 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           ] = bindings;
           const record = {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           };
           const idx = cards.findIndex((c) => c.user_id === user_id && c.id === id);
@@ -1116,6 +1135,11 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
                 { name: "japanese_level" },
                 { name: "writing_mode" },
                 { name: "scenario_text" },
+                { name: "fsrs_stability" },
+                { name: "fsrs_difficulty" },
+                { name: "fsrs_reps" },
+                { name: "fsrs_lapses" },
+                { name: "last_review_date" },
               ],
             };
           },
@@ -1178,7 +1202,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
     request: new Request("https://example.test/api/sync?date=2026-12-24"),
   });
   assert.equal(fbResp.status, 200);
-  assert.equal(fallbackAlterCalls, 4);
+  assert.equal(fallbackAlterCalls, 9);
 
   // 3) pruneOldEphemeralProgress removes >45d ephemeral rows and keeps tasks/metrics/news_state/recent rows
   const pruneMap = new Map([
@@ -1450,7 +1474,27 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
     };
     sandbox.window = sandbox;
     sandbox.globalThis = sandbox;
-    sandbox.__SYNC_MERGE__ = { mergeDailyProgress, computeEnInputProgress, computeEnBuilderProgress, computeToeflBandProfile, gradeJpBuilderOrder };
+    sandbox.__SYNC_MERGE__ = {
+      parseTs: (v) => Number(Date.parse(v) || 0),
+      mergeDailyProgress,
+      computeEnInputProgress,
+      computeEnBuilderProgress,
+      computeToeflBandProfile,
+      gradeJpBuilderOrder,
+      shiftIsoDate,
+      daysBetweenIsoDates,
+      initFsrsState,
+      previewFsrsIntervals,
+      scheduleFsrsCard,
+      archiveReviewCard,
+      relearnReviewCard,
+      getEffectiveReviewReps,
+      compareReviewCards,
+      mergeReviewCard,
+      mergeReviewCardLists,
+      escapeAnkiTsvField,
+      buildAnkiTsv,
+    };
     vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
     return { checkByKey, store, enBuilderChips, enBuilderCheck, cwInput, byId, pendingFetches };
   }
@@ -1527,4 +1571,320 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
   hCw.cwInput.value = "test";
   hCw.cwInput.dispatch("input");
   assert.equal(hCw.checkByKey.get("en_input").checked, true);
+});
+
+test("FSRS-5 scheduling: 4-rating monotonicity, same-day review, and stability >= 90 auto-graduation", () => {
+  const freshCard = {
+    id: "en_2026-12-20",
+    kind: "en",
+    prompt: "虽然很难，但我坚持下来了。",
+    reference: "Although it was hard, I kept going.",
+    completed_date: "2026-12-20",
+    next_review_date: "2026-12-21",
+    interval_days: 1,
+    passed_count: 0,
+    archived: false,
+  };
+
+  // New card preview is strictly monotonic across 1..4
+  const p0 = previewFsrsIntervals(freshCard, "2026-12-21");
+  assert.equal(p0[1].interval_days, 1);
+  assert.ok(p0[1].fsrs_stability < p0[2].fsrs_stability);
+  assert.ok(p0[2].fsrs_stability < p0[3].fsrs_stability);
+  assert.ok(p0[3].fsrs_stability < p0[4].fsrs_stability);
+  assert.ok(p0[1].interval_days <= p0[2].interval_days);
+  assert.ok(p0[2].interval_days <= p0[3].interval_days);
+  assert.ok(p0[3].interval_days <= p0[4].interval_days);
+  assert.ok(p0[1].fsrs_difficulty >= p0[4].fsrs_difficulty);
+
+  // scheduleFsrsCard matches preview exactly and increments fsrs_reps
+  const c1 = scheduleFsrsCard(freshCard, 3, "2026-12-21", "2026-12-21T08:00:00.000Z");
+  assert.equal(c1.fsrs_stability, p0[3].fsrs_stability);
+  assert.equal(c1.fsrs_difficulty, p0[3].fsrs_difficulty);
+  assert.equal(c1.interval_days, p0[3].interval_days);
+  assert.equal(c1.next_review_date, p0[3].next_review_date);
+  assert.equal(c1.fsrs_reps, 1);
+  assert.equal(c1.fsrs_lapses, 0);
+  assert.equal(c1.passed_count, 1);
+  assert.equal(c1.last_review_date, "2026-12-21");
+  assert.equal(c1.archived, false);
+
+  // Invalid rating throws RangeError
+  assert.throws(() => scheduleFsrsCard(c1, 5, "2026-12-25"), RangeError);
+  assert.throws(() => scheduleFsrsCard(c1, 0, "2026-12-25"), RangeError);
+
+  // Subsequent review after interval preserves monotonicity and grows stability
+  const reviewDate = c1.next_review_date;
+  const p1 = previewFsrsIntervals(c1, reviewDate);
+  assert.ok(p1[1].fsrs_stability < p1[2].fsrs_stability);
+  assert.ok(p1[2].fsrs_stability < p1[3].fsrs_stability);
+  assert.ok(p1[3].fsrs_stability < p1[4].fsrs_stability);
+  assert.ok(p1[3].fsrs_stability > c1.fsrs_stability);
+
+  // Same-day review (elapsed === 0) uses short-term formula safely with no NaN
+  const pSame = previewFsrsIntervals(c1, "2026-12-21");
+  assert.ok(Number.isFinite(pSame[3].fsrs_stability) && pSame[3].fsrs_stability > 0);
+  assert.ok(pSame[2].fsrs_stability <= pSame[3].fsrs_stability);
+  assert.ok(pSame[3].fsrs_stability <= pSame[4].fsrs_stability);
+
+  // Again increments fsrs_reps and fsrs_lapses, resets passed_count, shrinks stability & sets interval 1
+  const lapsed = scheduleFsrsCard(c1, 1, reviewDate, "2026-12-24T09:00:00.000Z");
+  assert.equal(lapsed.fsrs_reps, 2);
+  assert.equal(lapsed.fsrs_lapses, 1);
+  assert.equal(lapsed.passed_count, 0);
+  assert.equal(lapsed.interval_days, 1);
+  assert.equal(lapsed.next_review_date, shiftIsoDate(reviewDate, 1));
+  assert.ok(lapsed.fsrs_stability <= c1.fsrs_stability);
+
+  // Auto-graduation when stability >= 90 days
+  let strong = { ...freshCard };
+  let cursor = "2026-12-21";
+  for (let i = 0; i < 8 && !strong.archived; i += 1) {
+    strong = scheduleFsrsCard(strong, 4, cursor, `2026-12-21T0${i}:00:00.000Z`);
+    if (!strong.archived) cursor = strong.next_review_date;
+  }
+  assert.equal(strong.archived, true);
+  assert.ok(strong.fsrs_stability >= 90);
+  assert.equal(strong.next_review_date, "");
+
+  // Manual relearn keeps fsrs_reps & lapses monotonic and resets due date to today
+  const relearned = relearnReviewCard(strong, "2027-01-10", "2027-01-10T10:00:00.000Z");
+  assert.equal(relearned.archived, false);
+  assert.equal(relearned.fsrs_reps, strong.fsrs_reps);
+  assert.equal(relearned.passed_count, 0);
+  assert.equal(relearned.interval_days, 1);
+  assert.equal(relearned.next_review_date, "2027-01-10");
+  assert.ok(relearned.updated_at > strong.updated_at);
+
+  // Manual archive sets archived=true and preserves FSRS metrics
+  const reArchived = archiveReviewCard(relearned, "2027-01-11", "2027-01-11T10:00:00.000Z");
+  assert.equal(reArchived.archived, true);
+  assert.equal(reArchived.next_review_date, "");
+  assert.equal(reArchived.fsrs_reps, relearned.fsrs_reps);
+  assert.ok(reArchived.updated_at > relearned.updated_at);
+});
+
+test("FSRS legacy card migration initializes smoothly without losing progress", () => {
+  const legacy = {
+    id: "en_legacy_1",
+    kind: "en",
+    prompt: "老卡片测试",
+    reference: "Legacy card test.",
+    completed_date: "2026-12-01",
+    next_review_date: "2026-12-22",
+    interval_days: 14,
+    passed_count: 3,
+    archived: false,
+  };
+  const st = initFsrsState(legacy);
+  assert.equal(st.is_new, false);
+  assert.equal(st.fsrs_stability, 14);
+  assert.equal(st.fsrs_reps, 3);
+  assert.equal(st.fsrs_lapses, 0);
+  assert.equal(st.last_review_date, "2026-12-08");
+  assert.ok(st.fsrs_difficulty >= 1.0 && st.fsrs_difficulty <= 10.0);
+
+  // Original legacy card object must remain unmutated
+  assert.equal(legacy.fsrs_reps, undefined);
+  assert.equal(legacy.passed_count, 3);
+  assert.equal(legacy.interval_days, 14);
+
+  // Scheduling a migrated legacy card preserves & increments its progress
+  const next = scheduleFsrsCard(legacy, 3, "2026-12-22", "2026-12-22T08:00:00.000Z");
+  assert.equal(next.fsrs_reps, 4);
+  assert.equal(next.passed_count, 4);
+  assert.ok(next.fsrs_stability > 14);
+  assert.ok(next.interval_days > 14);
+  assert.equal(daysBetweenIsoDates("2026-12-22", next.next_review_date), next.interval_days);
+});
+
+test("FSRS cross-device merge: Again lapse (higher fsrs_reps) defeats stale higher passed_count on both client & /api/sync", async () => {
+  // Device B holds stale card with passed_count=4 (pre-FSRS or older session)
+  const staleDeviceB = {
+    id: "jp_merge_1",
+    kind: "jp",
+    prompt: "図書館で勉強します。",
+    reference: "図書館で勉強します。",
+    completed_date: "2026-12-01",
+    next_review_date: "2027-01-01",
+    interval_days: 30,
+    passed_count: 4,
+    archived: false,
+    fsrs_stability: 30,
+    fsrs_difficulty: 4.3,
+    fsrs_reps: 4,
+    fsrs_lapses: 0,
+    last_review_date: "2026-12-02",
+    updated_at: "2026-12-20T12:00:00.000Z",
+  };
+  // Device A clicks Again -> fsrs_reps becomes 5, passed_count drops to 0, interval shrinks to 1
+  const afterAgainA = scheduleFsrsCard(staleDeviceB, 1, "2026-12-25", "2026-12-25T08:00:00.000Z");
+  assert.equal(afterAgainA.fsrs_reps, 5);
+  assert.equal(afterAgainA.passed_count, 0);
+  assert.equal(afterAgainA.interval_days, 1);
+
+  // Even if Device B has a newer wall-clock timestamp, monotonic fsrs_reps MUST win!
+  const staleWithNewerClock = { ...staleDeviceB, updated_at: "2026-12-26T23:59:59.000Z" };
+  assert.ok(compareReviewCards(afterAgainA, staleWithNewerClock) < 0);
+  assert.ok(compareReviewCards(staleWithNewerClock, afterAgainA) > 0);
+  const mergedList = mergeReviewCardLists([afterAgainA], [staleWithNewerClock]);
+  assert.equal(mergedList[0].fsrs_reps, 5);
+  assert.equal(mergedList[0].passed_count, 0);
+  assert.equal(mergedList[0].interval_days, 1);
+  assert.equal(mergedList[0].fsrs_lapses, 1);
+
+  // Equal fsrs_reps breaks ties by updated_at (e.g. manual archive/relearn)
+  const relearned = relearnReviewCard(afterAgainA, "2026-12-25", "2026-12-25T09:00:00.000Z");
+  const archivedSameReps = archiveReviewCard(afterAgainA, "2026-12-25", "2026-12-25T08:30:00.000Z");
+  assert.equal(mergeReviewCard(archivedSameReps, relearned).archived, false);
+
+  // Verify /api/sync POST upsert_card and bulk_import both protect Again from stale overwrite
+  const db = createMockDb();
+  const r1 = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "upsert_card", card: afterAgainA }),
+    }),
+  });
+  assert.equal(r1.status, 200);
+
+  // Stale upsert_card must NOT overwrite afterAgainA
+  const r2 = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "upsert_card", card: staleWithNewerClock }),
+    }),
+  });
+  assert.equal(r2.status, 200);
+  const r2Body = await r2.json();
+  assert.equal(r2Body.card.fsrs_reps, 5);
+  assert.equal(r2Body.card.passed_count, 0);
+
+  // Stale bulk_import must NOT overwrite afterAgainA
+  const r3 = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "bulk_import", history: [staleWithNewerClock] }),
+    }),
+  });
+  assert.equal(r3.status, 200);
+
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-25"),
+  });
+  const body = await getResp.json();
+  const saved = body.history.find((c) => c.id === "jp_merge_1");
+  assert.ok(saved);
+  assert.equal(saved.fsrs_reps, 5);
+  assert.equal(saved.fsrs_lapses, 1);
+  assert.equal(saved.passed_count, 0);
+  assert.equal(saved.interval_days, 1);
+  assert.equal(saved.last_review_date, "2026-12-25");
+  assert.equal(saved.fsrs_stability, afterAgainA.fsrs_stability);
+  assert.equal(saved.fsrs_difficulty, afterAgainA.fsrs_difficulty);
+});
+
+test("D1 incremental migration adds only the 5 missing FSRS columns outside db.batch()", async () => {
+  const fsrsSync = await import("../functions/api/sync.js?test-fsrs-mig=1");
+  const baseDb = createMockDb();
+  const alterSqls = [];
+  const migDb = {
+    async batch(stmts) {
+      for (const s of stmts) {
+        assert.equal(String(s.sql || "").toUpperCase().includes("PRAGMA"), false);
+      }
+      return baseDb.batch(stmts);
+    },
+    prepare(sql) {
+      const s = String(sql);
+      if (s.includes("PRAGMA table_info(review_cards)")) {
+        return {
+          async all() {
+            return {
+              results: [
+                { name: "id" },
+                { name: "japanese_week" },
+                { name: "japanese_level" },
+                { name: "writing_mode" },
+                { name: "scenario_text" },
+              ],
+            };
+          },
+        };
+      }
+      if (s.startsWith("ALTER TABLE")) {
+        alterSqls.push(s);
+        return {
+          bind() { return this; },
+          async run() {
+            if (s.includes("last_review_date")) {
+              const err = new Error("D1_ERROR");
+              err.cause = new Error("SQLITE_ERROR: duplicate column name: last_review_date");
+              throw err;
+            }
+            return { success: true, meta: { changes: 0 } };
+          },
+        };
+      }
+      return baseDb.prepare(sql);
+    },
+  };
+  const resp = await fsrsSync.onRequestGet({
+    env: { DB: migDb },
+    request: new Request("https://example.test/api/sync?date=2026-12-25"),
+  });
+  assert.equal(resp.status, 200);
+  assert.equal(alterSqls.length, 5);
+  for (const col of ["fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
+    assert.ok(alterSqls.some((sql) => sql.includes(col)), `Expected ALTER for ${col}`);
+  }
+});
+
+test("buildAnkiTsv escapes tabs, newlines, and HTML entities cleanly for Anki UTF-8 import", () => {
+  assert.deepEqual(buildAnkiTsv([]), { tsv: "", count: 0 });
+  assert.equal(escapeAnkiTsvField("a\tb\r\nc <d> & e\nf"), "a b<br>c &lt;d&gt; &amp; e<br>f");
+
+  const { tsv, count } = buildAnkiTsv([
+    {
+      id: "jp_1",
+      kind: "jp",
+      japanese_level: "N5-starter",
+      prompt: "我每天\t在图书馆看书。\n注意助词。",
+      reference: "毎日図書館で\t本を読みます。\r\n<polite>",
+      hint_note: "場所 + で\t宾语 + を",
+    },
+    {
+      id: "en_essay_1",
+      kind: "en",
+      writing_mode: "essay",
+      prompt: "Write an email to Prof. <Lee>",
+      reference: "Dear Prof. Lee,\nThank you for your guidance.",
+      hint_note: "正式开头 & 礼貌结语",
+    },
+  ]);
+  assert.equal(count, 2);
+  assert.equal(tsv.startsWith("#separator:tab\n#html:true\n#tags column:3\n"), true);
+  assert.equal(tsv.charCodeAt(0) === 0xfeff, false);
+
+  const lines = tsv.trimEnd().split("\n");
+  assert.equal(lines.length, 5);
+
+  const row1 = lines[3].split("\t");
+  assert.equal(row1.length, 3);
+  assert.equal(row1[0], "[日语·N5] 我每天 在图书馆看书。<br>注意助词。");
+  assert.equal(row1[1], "毎日図書館で 本を読みます。<br>&lt;polite&gt;<br><small>提示：場所 + で 宾语 + を</small>");
+  assert.equal(row1[2], "daily-brief jp n5");
+
+  const row2 = lines[4].split("\t");
+  assert.equal(row2.length, 3);
+  assert.equal(row2[0], "[英语·写作] Write an email to Prof. &lt;Lee&gt;");
+  assert.equal(row2[1], "Dear Prof. Lee,<br>Thank you for your guidance.<br><small>提示：正式开头 &amp; 礼貌结语</small>");
+  assert.equal(row2[2], "daily-brief en essay");
 });

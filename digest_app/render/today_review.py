@@ -140,7 +140,7 @@ def _today_panel_html(
 
     <section class="review-teaser" id="today-review-summary">
       <div>
-        <h3>艾宾浩斯回译复习队列</h3>
+        <h3>FSRS 智能回译复习队列</h3>
         <p class="scene-sub" id="today-review-text">今日暂无待复习内容，完成任意句子输出后将自动排入明日复习。</p>
       </div>
       <button class="copy-btn" type="button" data-jump-tab="review">进入 Review 页 →</button>
@@ -153,8 +153,8 @@ def _review_panel_html(run_date: str) -> str:
     <section class="panel-stage stage-review">
       <div class="stage-heading-row">
         <div>
-          <h2>艾宾浩斯回译复习</h2>
-          <p class="stage-sub">{escape(run_date)} · 按艾宾浩斯遗忘曲线，复现你近期写过的英/日文输出句。</p>
+          <h2>FSRS 智能回译复习</h2>
+          <p class="stage-sub">{escape(run_date)} · 按 FSRS-5 记忆稳定性动态调度，复现你近期写过的英/日文输出句。</p>
         </div>
         <span class="stage-count-pill" id="review-count-pill">0 题待复习</span>
       </div>
@@ -180,11 +180,12 @@ def _review_panel_html(run_date: str) -> str:
 
       <div class="backup-bar">
         <div class="backup-info">
-          <strong>数据防丢与双端迁移</strong>
-          <span>日常做题临时缓存每 14 天自动清理；艾宾浩斯复习记录与打卡长期保留。</span>
+          <strong>数据防丢、双端迁移与 Anki 导出</strong>
+          <span>日常做题临时缓存每 14 天自动清理；FSRS 复习记录与打卡长期保留。</span>
         </div>
         <div class="action-row" style="margin-top:0;">
           <button class="tool-toggle" type="button" id="export-study-data">导出学习备份 (.json)</button>
+          <button class="tool-toggle" type="button" id="export-anki-tsv">导出 Anki (.tsv)</button>
           <button class="tool-toggle" type="button" id="import-study-data">导入恢复备份</button>
           <input type="file" id="import-study-file" accept=".json,application/json" hidden>
           <span class="copy-status" id="backup-status"></span>

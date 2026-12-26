@@ -146,8 +146,9 @@
       }, 700);
       draftSyncTimers.set(draftKey, timer);
     }
-    // JSON Backup Export / Import (supports PC <-> Android transfer & data preservation)
+    // JSON Backup Export / Import & Anki TSV Export (supports PC <-> Android transfer & Anki import)
     const exportBtn = document.getElementById("export-study-data");
+    const exportAnkiBtn = document.getElementById("export-anki-tsv");
     const importBtn = document.getElementById("import-study-data");
     const importFileEl = document.getElementById("import-study-file");
     const backupStatusEl = document.getElementById("backup-status");
@@ -170,6 +171,32 @@
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         if (backupStatusEl) backupStatusEl.textContent = "已导出备份文件 ✓";
+      });
+    }
+    if (exportAnkiBtn) {
+      exportAnkiBtn.addEventListener("click", () => {
+        const raw = loadJSON(historyKey, []);
+        const history = Array.isArray(raw) ? raw : [];
+        const builder = window.__SYNC_MERGE__?.buildAnkiTsv;
+        if (!builder) {
+          if (backupStatusEl) backupStatusEl.textContent = "Anki 导出模块未加载";
+          return;
+        }
+        const { tsv, count } = builder(history);
+        if (!count || !tsv) {
+          if (backupStatusEl) backupStatusEl.textContent = "暂无可导出的复习卡片";
+          return;
+        }
+        const blob = new Blob([tsv], { type: "text/tab-separated-values;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `daily-brief-anki-${RUN_DATE}.tsv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (backupStatusEl) backupStatusEl.textContent = `已导出 ${count} 张 Anki 卡片 (.tsv) ✓`;
       });
     }
     if (importBtn && importFileEl) {
@@ -527,6 +554,7 @@
         cloudHist.forEach((it) => { if (it && it.id) cloudHistMap.set(it.id, it); });
         const localHist = loadJSON(historyKey, []);
         const localOnlyCards = [];
+        const cmpCard = window.__SYNC_MERGE__?.compareReviewCards;
         (Array.isArray(localHist) ? localHist : []).forEach((loc) => {
           if (!loc || !loc.id) return;
           const cld = cloudHistMap.get(loc.id);
@@ -534,7 +562,11 @@
             if (!(loc.archived && cloudHasMoreArchived)) {
               localOnlyCards.push(loc);
             }
-          } else if (!cld.archived && (loc.archived || (loc.passed_count || 0) > (cld.passed_count || 0))) {
+          } else if (
+            cmpCard
+              ? cmpCard(cld, loc) > 0
+              : (!cld.archived && (loc.archived || (loc.passed_count || 0) > (cld.passed_count || 0)))
+          ) {
             localOnlyCards.push(loc);
           }
         });
