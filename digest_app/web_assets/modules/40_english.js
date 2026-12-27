@@ -324,7 +324,7 @@
         });
         const payload = { answers, checked: Boolean(checkedFlag), updated_at: Date.now() };
         saveJSON(cwKey, payload);
-        maybeCompleteEnInput(Boolean(checkedFlag) || getEnInputProgress().allDone);
+        maybeCompleteEnReading(Boolean(checkedFlag) || getEnReadingProgress().allDone);
         if (pushCloud) {
           clearTimeout(cwSyncTimer);
           cwSyncTimer = setTimeout(() => {
@@ -435,21 +435,13 @@
       return String(str || "").toLowerCase().replace(/[^a-z0-9\s']/g, " ").replace(/\s+/g, " ").trim();
     }
 
-    function maybeCompleteEnBuilder(allowAutoComplete = true) {
-      renderTaskSubProgress();
-      if (!allowAutoComplete) return;
-      if (getEnBuilderProgress().allDone) {
-        markTaskCompleted("en_builder");
-      }
-    }
-
     function updateEnBuilderScore(allowAutoComplete = false) {
       let ok = 0;
       enBuilderCards.forEach((c) => {
         if (c.dataset.answeredCorrect === "1") ok += 1;
       });
       if (enBuilderScoreEl) enBuilderScoreEl.textContent = `${ok} / ${enBuilderCards.length}`;
-      maybeCompleteEnBuilder(allowAutoComplete);
+      maybeCompleteEnOutput(allowAutoComplete);
     }
 
     function renderEnBuilderSlots(idx) {
@@ -1703,9 +1695,15 @@
           interval_days: 1,
           passed_count: 0,
         });
-        markTaskCompleted("en_output");
+        enWritingSubmittedToday = true;
+        const eno = getEnOutputProgress();
+        maybeCompleteEnOutput(true);
         renderReviewQueue();
-        if (statusEl) statusEl.textContent = "已加入明日复习队列并打卡 ✓";
+        if (statusEl) {
+          statusEl.textContent = eno.allDone
+            ? "已加入明日复习队列并打卡 ✓"
+            : `已加入明日复习队列 ✓；完成本页剩余 ${eno.bTotal - eno.bDone} 道连词成句后自动打卡`;
+        }
       });
     }
 

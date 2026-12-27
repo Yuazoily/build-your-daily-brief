@@ -614,22 +614,27 @@ class PlaywrightE2ETests(unittest.TestCase):
                     else:
                         self.assertTrue(panel.is_hidden(), f"#panel-{panel_name} should be hidden")
 
-            # 2. Today check-in & progress linkage
+            # 2. Today check-in & dynamic progress linkage
             page.locator('.nav-button[data-tab="today"]').click()
+            total_tasks = page.locator(".daily-check").count()
+            self.assertEqual(total_tasks, 10)
             progress_label = page.locator("#progress-label")
             progress_fill = page.locator("#progress-fill")
             streak_hint = page.locator("#streak-hint")
-            self.assertIn("0 / 9", progress_label.inner_text())
+            self.assertIn(f"0 / {total_tasks}", progress_label.inner_text())
             initial_hint = streak_hint.inner_text()
 
             page.locator(".daily-check").first.click()
-            self.assertIn("1 / 9", progress_label.inner_text())
+            self.assertIn(f"1 / {total_tasks}", progress_label.inner_text())
             fill_style = progress_fill.get_attribute("style") or ""
             self.assertNotIn("width:0%", fill_style.replace(" ", ""))
             self.assertNotEqual(streak_hint.inner_text(), initial_hint)
 
-            # 3. English quiz feedback
+            # 3. English canonical sub-tab order & bottom next-CTA navigation
             page.locator('.nav-button[data-tab="english"]').click()
+            self.assertTrue(page.locator('[data-subtab-panel="english"][data-subtab-key="reading"]').is_visible())
+            page.locator('[data-subtab-next-group="english"][data-subtab-next-from="reading"]').click()
+            self.assertTrue(page.locator('[data-subtab-panel="english"][data-subtab-key="listen"]').is_visible())
             gate = page.locator("details.toefl-quiz-gate")
             if gate.get_attribute("open") is None:
                 gate.locator("summary").click()
@@ -638,13 +643,38 @@ class PlaywrightE2ETests(unittest.TestCase):
             self.assertEqual(en_card.get_attribute("data-locked"), "1")
             self.assertTrue(en_card.locator(".quiz-feedback").is_visible())
 
-            # 4. Japanese quiz feedback
+            # 4. Japanese canonical sub-tab order, next-CTA & quiz feedback
             page.locator('.nav-button[data-tab="japanese"]').click()
-            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_read"]').click()
+            self.assertTrue(page.locator('[data-subtab-panel="japanese"][data-subtab-key="jp_read"]').is_visible())
             page.locator('.quiz-option[data-quiz-id="jp_voca"][data-q-index="0"]').first.click()
             jp_card = page.locator('[data-quiz-card="jp_voca-0"]')
             self.assertEqual(jp_card.get_attribute("data-locked"), "1")
             self.assertTrue(jp_card.locator(".quiz-feedback").is_visible())
+            page.locator('[data-subtab-next-group="japanese"][data-subtab-next-from="jp_read"]').click()
+            self.assertTrue(page.locator('[data-subtab-panel="japanese"][data-subtab-key="jp_grammar"]').is_visible())
+
+            # 5. Mobile 375px check: bottom next-CTA spans cleanly above .bottom-nav with zero overflow
+            page.set_viewport_size({"width": 375, "height": 812})
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+            page.wait_for_timeout(120)
+            cta_metrics = page.evaluate(
+                """() => {
+                    const nav = document.querySelector('.bottom-nav').getBoundingClientRect();
+                    const btn = document.querySelector('[data-subtab-panel="japanese"][data-subtab-key="jp_grammar"] .subtab-next-btn').getBoundingClientRect();
+                    return {
+                        sw: document.documentElement.scrollWidth,
+                        vw: window.innerWidth,
+                        navTop: nav.top,
+                        btnBottom: btn.bottom,
+                        btnWidth: btn.width,
+                        btnHeight: btn.height,
+                    };
+                }"""
+            )
+            self.assertLessEqual(cta_metrics["sw"], cta_metrics["vw"])
+            self.assertGreaterEqual(cta_metrics["btnHeight"], 40.0)
+            self.assertLessEqual(cta_metrics["btnBottom"], cta_metrics["navTop"] + 2)
 
     def test_demo_writing_grading_and_speaking_eval(self) -> None:
         with self._open_page(1440, 900) as page:

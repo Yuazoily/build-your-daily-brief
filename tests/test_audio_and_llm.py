@@ -828,11 +828,17 @@ class AudioAndLlmTests(unittest.TestCase):
             en_start = html.index('id="panel-english"')
             jp_start = html.index('id="panel-japanese"')
             en_html = html[en_start:jp_start]
-            listen_start = en_html.index('data-subtab-panel="english" data-subtab-key="listen"')
-            sp_start = en_html.index('data-subtab-panel="english" data-subtab-key="speaking"')
             read_start = en_html.index('data-subtab-panel="english" data-subtab-key="reading"')
-            listen_html = en_html[listen_start:sp_start]
-            sp_html = en_html[sp_start:read_start]
+            listen_start = en_html.index('data-subtab-panel="english" data-subtab-key="listen"')
+            out_start = en_html.index('data-subtab-panel="english" data-subtab-key="en_output"')
+            sp_start = en_html.index('data-subtab-panel="english" data-subtab-key="speaking"')
+            ext_start = en_html.index('data-subtab-panel="english" data-subtab-key="extensive"')
+            self.assertLess(read_start, listen_start)
+            self.assertLess(listen_start, out_start)
+            self.assertLess(out_start, sp_start)
+            self.assertLess(sp_start, ext_start)
+            listen_html = en_html[listen_start:out_start]
+            sp_html = en_html[sp_start:ext_start]
             self.assertNotIn('id="panel-speaking"', html)
             self.assertNotIn('data-tab="speaking"', html)
             self.assertNotIn('id="en-repeat-drawer"', listen_html)

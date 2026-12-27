@@ -7,15 +7,16 @@ from .helpers import TASK_JUMP_TARGETS, _svg_icon
 
 
 DAILY_TASKS = (
-    ("en_vocab", "英语核心词汇 15 新词（≤15分钟）"),
-    ("en_input", "英语听读 + 即点做题"),
-    ("en_builder", "英语连词成句热身（5题）"),
-    ("en_output", "中译英积木实战"),
+    ("en_reading", "英语阅读 + 补全单词"),
+    ("en_listen", "英语听力精练（4题）"),
+    ("en_output", "英语连词成句 + 写作输出"),
     ("en_speaking", "英语口语跟读 / 面试"),
+    ("en_vocab", "英语核心词汇 15 新词（≤15分钟）"),
+    ("jp_read", "日语词汇·读解"),
+    ("jp_grammar", "日语语法·拼句（拼句 + 助词）"),
+    ("jp_output", "日语变形·造句（变形 + 造句）"),
+    ("jp_listen", "日语听解·辨音"),
     ("jp_vocab", "日语核心词汇 + 汉字巩固（≤25分钟）"),
-    ("jp_grammar", "日语拼句助词 + 变形反射"),
-    ("jp_input", "日语词汇读解 + 听解辨音"),
-    ("jp_output", "中译日助词造句"),
 )
 
 
@@ -25,8 +26,8 @@ def _today_panel_html(
     yesterday_pack: dict[str, Any] | None = None,
 ) -> str:
     del yesterday_pack  # Review queue is strictly driven by real client-side study history.
-    en_keys = ("en_vocab", "en_input", "en_builder", "en_output", "en_speaking")
-    jp_keys = ("jp_vocab", "jp_grammar", "jp_input", "jp_output")
+    en_keys = ("en_reading", "en_listen", "en_output", "en_speaking", "en_vocab")
+    jp_keys = ("jp_read", "jp_grammar", "jp_output", "jp_listen", "jp_vocab")
 
     def _task_row(key: str, label: str) -> str:
         jump = TASK_JUMP_TARGETS.get(key)
@@ -45,7 +46,7 @@ def _today_panel_html(
             action_html = '<span class="track-ext-tag">App 自检</span>'
         sub_progress_html = (
             f'<small class="task-sub-progress" data-task-progress="{escape(key, quote=True)}"></small>'
-            if key in ("en_input", "en_builder", "en_speaking", "jp_grammar", "jp_input", "jp_output")
+            if key in TASK_JUMP_TARGETS
             else ""
         )
         return f"""
@@ -63,6 +64,7 @@ def _today_panel_html(
     jp_rows = "".join(_task_row(k, task_map[k]) for k in jp_keys if k in task_map)
     en_count = sum(1 for k in en_keys if k in task_map)
     jp_count = sum(1 for k in jp_keys if k in task_map)
+    total_count = en_count + jp_count
 
     return f"""
     <section class="today-stage">
@@ -71,25 +73,25 @@ def _today_panel_html(
           <span class="stage-pill">{_svg_icon("spark", 14)}<span>{escape(run_date)} 学习动线</span></span>
           <span class="badge-tag">{escape(str(study_pack.get('japanese_level', 'N5-starter')))}</span>
         </div>
-        <h2>今日 {len(DAILY_TASKS)} 项核心打卡</h2>
+        <h2>今日 {total_count} 项核心打卡</h2>
         <div id="next-action-wrap" class="next-action-card">
           <div class="next-action-info">
-            <strong id="next-action-title">英语听读 + 即点做题</strong>
-            <p id="next-action-desc">先盲听今日精听音频并做题，迅速进入英语状态。</p>
+            <strong id="next-action-title">英语阅读 + 补全单词</strong>
+            <p id="next-action-desc">按 2026 托福考试顺序，先完成短文阅读与 10 空补全单词，迅速进入状态。</p>
           </div>
           <button class="stage-primary-link" type="button" id="next-action-btn"
-                  data-jump-tab="english" data-jump-subtab="listen">去听读 →</button>
+                  data-jump-tab="english" data-jump-subtab="reading">去阅读 →</button>
         </div>
       </div>
       <div class="today-stats-panel">
         <div class="streak-box">
           <strong id="streak-count" class="data-number">0 天</strong>
           <span>连续完成</span>
-          <small id="streak-hint" class="streak-hint">勾满 {len(DAILY_TASKS)} 项即计入</small>
+          <small id="streak-hint" class="streak-hint">勾满 {total_count} 项即计入</small>
         </div>
         <div class="progress-track-wrap">
           <div class="progress-meta">
-            <span id="progress-label" class="data-number">今日进度 0 / {len(DAILY_TASKS)}</span>
+            <span id="progress-label" class="data-number">今日进度 0 / {total_count}</span>
           </div>
           <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
         </div>

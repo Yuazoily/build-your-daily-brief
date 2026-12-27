@@ -60,15 +60,41 @@ def sanitize_url(raw_url: Any, *, allow_blob: bool = False) -> str:
     return val
 
 
-TASK_JUMP_TARGETS: dict[str, tuple[str, ...]] = {
-    "en_input": ("english", "listen", "去听读"),
-    "en_builder": ("english", "en_output", "去连词", "en-sentence-builder-section"),
-    "en_output": ("english", "en_output", "去练句"),
-    "en_speaking": ("english", "speaking", "去口语"),
-    "jp_grammar": ("japanese", "jp_grammar", "去拼句"),
-    "jp_input": ("japanese", "jp_read", "去练题"),
-    "jp_output": ("japanese", "jp_output", "去造句"),
+CANONICAL_EXAM_FLOW: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "english": (
+        ("reading", "en_reading", "阅读"),
+        ("listen", "en_listen", "听力"),
+        ("en_output", "en_output", "写作"),
+        ("speaking", "en_speaking", "口语"),
+    ),
+    "japanese": (
+        ("jp_read", "jp_read", "词汇·读解"),
+        ("jp_grammar", "jp_grammar", "语法·拼句"),
+        ("jp_output", "jp_output", "变形·造句"),
+        ("jp_listen", "jp_listen", "听解·辨音"),
+    ),
 }
+
+TASK_JUMP_TARGETS: dict[str, tuple[str, ...]] = {
+    "en_reading": ("english", "reading", "去阅读"),
+    "en_listen": ("english", "listen", "去听力"),
+    "en_output": ("english", "en_output", "去写作"),
+    "en_speaking": ("english", "speaking", "去口语"),
+    "jp_read": ("japanese", "jp_read", "去练词读"),
+    "jp_grammar": ("japanese", "jp_grammar", "去拼句"),
+    "jp_output": ("japanese", "jp_output", "去练造句"),
+    "jp_listen": ("japanese", "jp_listen", "去听解"),
+}
+
+
+def _subtab_next_cta_html(group: str, subtab_key: str) -> str:
+    return (
+        f'<div class="subtab-next-cta" data-subtab-cta-for="{escape(group, quote=True)}:{escape(subtab_key, quote=True)}">'
+        f'<button type="button" class="subtab-next-btn" '
+        f'data-subtab-next-group="{escape(group, quote=True)}" '
+        f'data-subtab-next-from="{escape(subtab_key, quote=True)}"></button>'
+        f"</div>"
+    )
 
 EN_BUG_CHECKLIST = (
     ("sv_agree", "1. 主谓一致：复数主语不用 has / is / makes"),

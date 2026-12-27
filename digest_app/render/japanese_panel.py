@@ -8,7 +8,7 @@ from typing import Any
 
 from ..ai_study import shuffle_mcq_batch_balanced
 from ..fallback_banks import JAPANESE_WEEK_CURRICULUM, resolve_jp_stage
-from .helpers import _quiz_html, _svg_icon
+from .helpers import _quiz_html, _subtab_next_cta_html, _svg_icon
 
 
 def _japanese_cheat_drawer_html(week: int) -> str:
@@ -734,9 +734,9 @@ def _japanese_panel_html(
     return f"""
     <div class="subtab-strip jp-subtab-segmented" role="tablist" aria-label="Japanese sections" data-subtab-group="japanese">
       <button class="option-button active" type="button" data-subtab-group="japanese" data-subtab-key="jp_read" aria-selected="true">词汇·读解</button>
-      <button class="option-button" type="button" data-subtab-group="japanese" data-subtab-key="jp_dlg" aria-selected="false">听解·辨音</button>
       <button class="option-button" type="button" data-subtab-group="japanese" data-subtab-key="jp_grammar" aria-selected="false">语法·拼句</button>
       <button class="option-button" type="button" data-subtab-group="japanese" data-subtab-key="jp_output" aria-selected="false">变形·造句</button>
+      <button class="option-button" type="button" data-subtab-group="japanese" data-subtab-key="jp_listen" aria-selected="false">听解·辨音</button>
     </div>
 
     <div class="jp-readiness-banner" id="jp-readiness-banner" hidden></div>
@@ -745,21 +745,7 @@ def _japanese_panel_html(
     <div data-subtab-panel="japanese" data-subtab-key="jp_read">
       {vocab_section_html}
       {_jp_reading_html(reading_item)}
-    </div>
-
-    <div data-subtab-panel="japanese" data-subtab-key="jp_dlg" hidden>
-      {listening_section_html}
-
-      <section class="section-band">
-        <div class="section-heading">
-          <div>
-            <h2>长音 / 促音辨音</h2>
-            <p class="scene-sub">盲听目标词后，选出听到的假名。</p>
-          </div>
-          <span class="quiz-score" id="phon-score">0 / {len(phon_cards)}</span>
-        </div>
-        <div class="phon-list">{''.join(phon_cards)}</div>
-      </section>
+      {_subtab_next_cta_html("japanese", "jp_read")}
     </div>
 
     <div data-subtab-panel="japanese" data-subtab-key="jp_grammar" hidden>
@@ -784,6 +770,7 @@ def _japanese_panel_html(
         </div>
         {_jp_cloze_html(cloze_items, run_date=run_date)}
       </section>
+      {_subtab_next_cta_html("japanese", "jp_grammar")}
     </div>
 
     <div data-subtab-panel="japanese" data-subtab-key="jp_output" hidden>
@@ -854,5 +841,22 @@ def _japanese_panel_html(
           </div>
         </div>
       </section>
+      {_subtab_next_cta_html("japanese", "jp_output")}
+    </div>
+
+    <div data-subtab-panel="japanese" data-subtab-key="jp_listen" hidden>
+      {listening_section_html}
+
+      <section class="section-band">
+        <div class="section-heading">
+          <div>
+            <h2>长音 / 促音辨音</h2>
+            <p class="scene-sub">盲听目标词后，选出听到的假名。</p>
+          </div>
+          <span class="quiz-score" id="phon-score">0 / {len(phon_cards)}</span>
+        </div>
+        <div class="phon-list">{''.join(phon_cards)}</div>
+      </section>
+      {_subtab_next_cta_html("japanese", "jp_listen")}
     </div>
     """

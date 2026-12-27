@@ -22,6 +22,7 @@ from .helpers import (
     _is_youtube_url,
     _keywords_html,
     _quiz_html,
+    _subtab_next_cta_html,
     _svg_icon,
     sanitize_url,
 )
@@ -1017,11 +1018,11 @@ def _english_panel_html(
 
     return f"""
     <div class="subtab-strip" role="tablist" aria-label="English sections" data-subtab-group="english">
-      <button class="option-button active" type="button" data-subtab-group="english" data-subtab-key="listen" aria-selected="true">听力精练 (做题)</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="speaking" aria-selected="false">口语实战</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="reading" aria-selected="false">阅读与积木</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="en_output" aria-selected="false">句子输出</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">泛听与泛读拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
+      <button class="option-button active" type="button" data-subtab-group="english" data-subtab-key="reading" aria-selected="true">阅读</button>
+      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="listen" aria-selected="false">听力</button>
+      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="en_output" aria-selected="false">写作</button>
+      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="speaking" aria-selected="false">口语</button>
+      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">泛听泛读拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
     </div>
 
     <div class="exam-mode-bar" id="en-exam-mode-bar">
@@ -1032,7 +1033,33 @@ def _english_panel_html(
       <button type="button" class="tool-toggle exam-mode-toggle" id="en-exam-mode-toggle" aria-pressed="false">托福实战模式：关</button>
     </div>
 
-    <div data-subtab-panel="english" data-subtab-key="listen">
+    <div data-subtab-panel="english" data-subtab-key="reading">
+      <section class="section-band">
+        <div class="section-heading">
+          <div>
+            <h2>2026 托福短文精练 &amp; 表达积木</h2>
+            <p class="scene-sub">短文阅读（每日统一 4 题）→ 10 空补全单词 → 提炼 3 块可复用表达积木。</p>
+          </div>
+        </div>
+        <div class="exam-timer-bar" id="en-read-timer-bar" hidden>
+          <span>模考限时（短文阅读 4 题）：<strong id="en-read-timer-display" class="data-number">{read_timer_init}</strong></span>
+          <div class="action-row" style="margin:0;">
+            <button type="button" class="tool-toggle" id="en-read-timer-start">开始计时</button>
+            <button type="button" class="tool-toggle" id="en-read-timer-reset">重置</button>
+          </div>
+        </div>
+        {_reading_passage_html(reading_passage_obj)}
+        {_quiz_html('en_read', f'托福阅读自测（共 {len(reading_quiz_items)} 题）', reading_quiz_items)}
+        {_word_completion_html(word_completion)}
+        <div class="sub-section">
+          <h3>本篇可抄进作文的 3 块积木</h3>
+          <div class="chunk-grid">{writing_blocks}</div>
+        </div>
+      </section>
+      {_subtab_next_cta_html("english", "reading")}
+    </div>
+
+    <div data-subtab-panel="english" data-subtab-key="listen" hidden>
       <section class="section-band">
         <div class="section-heading">
           <div>
@@ -1056,67 +1083,7 @@ def _english_panel_html(
           <div class="chunk-grid">{collocations}</div>
         </div>
       </section>
-    </div>
-
-    <div data-subtab-panel="english" data-subtab-key="speaking" hidden>
-      <section class="section-band">
-        <div class="section-heading">
-          <div>
-            <h2>Speaking · 托福口语实战</h2>
-            <p class="scene-sub">跟读（10 秒）+ 模拟面试（45 秒）；免 Azure，支持听音评分与转写校正。</p>
-          </div>
-          <button class="tool-toggle" type="button" id="speaking-mark-done-btn">打卡完成口语 ✓</button>
-        </div>
-        {_listen_and_repeat_html(toefl_listening_obj, speaking_repeat=speaking_repeat_obj)}
-        {_speaking_interview_html(speaking_interview_obj)}
-      </section>
-    </div>
-
-    <div data-subtab-panel="english" data-subtab-key="extensive" hidden>
-      <section class="section-band">
-        <div class="section-heading">
-          <div>
-            <h2>泛听扩展（原视频 CC 字幕）</h2>
-            <p class="scene-sub">精听之外的真实母语语流泛听：TED-Ed / Kurzgesagt / The Economist / Vox / SciShow 原声频道（可开启 CC 英文字幕）。</p>
-          </div>
-        </div>
-        {extensive_cards}
-      </section>
-
-      <section class="section-band">
-        <div class="section-heading">
-          <div>
-            <h2>扩展泛读推荐</h2>
-            <p class="scene-sub">科普 / 文化 / 商业外媒延伸阅读外链（共 {len(extensive_reading)} 篇，独立于「阅读与积木」2026 短文精练）。</p>
-          </div>
-        </div>
-        {extensive_reading_cards}
-      </section>
-    </div>
-
-    <div data-subtab-panel="english" data-subtab-key="reading" hidden>
-      <section class="section-band">
-        <div class="section-heading">
-          <div>
-            <h2>2026 托福短文精练 &amp; 表达积木</h2>
-            <p class="scene-sub">短文阅读（每日统一 4 题）→ 10 空补全单词 → 提炼 3 块可复用表达积木。</p>
-          </div>
-        </div>
-        <div class="exam-timer-bar" id="en-read-timer-bar" hidden>
-          <span>模考限时（短文阅读 4 题）：<strong id="en-read-timer-display" class="data-number">{read_timer_init}</strong></span>
-          <div class="action-row" style="margin:0;">
-            <button type="button" class="tool-toggle" id="en-read-timer-start">开始计时</button>
-            <button type="button" class="tool-toggle" id="en-read-timer-reset">重置</button>
-          </div>
-        </div>
-        {_reading_passage_html(reading_passage_obj)}
-        {_quiz_html('en_read', f'托福阅读自测（共 {len(reading_quiz_items)} 题）', reading_quiz_items)}
-        {_word_completion_html(word_completion)}
-        <div class="sub-section">
-          <h3>本篇可抄进作文的 3 块积木</h3>
-          <div class="chunk-grid">{writing_blocks}</div>
-        </div>
-      </section>
+      {_subtab_next_cta_html("english", "listen")}
     </div>
 
     <div data-subtab-panel="english" data-subtab-key="en_output" hidden>
@@ -1211,5 +1178,44 @@ def _english_panel_html(
         </div>
       </section>
       <script id="today-study-data" type="application/json">{study_payload}</script>
+      {_subtab_next_cta_html("english", "en_output")}
+    </div>
+
+    <div data-subtab-panel="english" data-subtab-key="speaking" hidden>
+      <section class="section-band">
+        <div class="section-heading">
+          <div>
+            <h2>Speaking · 托福口语实战</h2>
+            <p class="scene-sub">跟读（10 秒）+ 模拟面试（45 秒）；免 Azure，支持听音评分与转写校正。</p>
+          </div>
+          <button class="tool-toggle" type="button" id="speaking-mark-done-btn">打卡完成口语 ✓</button>
+        </div>
+        {_listen_and_repeat_html(toefl_listening_obj, speaking_repeat=speaking_repeat_obj)}
+        {_speaking_interview_html(speaking_interview_obj)}
+      </section>
+      {_subtab_next_cta_html("english", "speaking")}
+    </div>
+
+    <div data-subtab-panel="english" data-subtab-key="extensive" hidden>
+      <section class="section-band">
+        <div class="section-heading">
+          <div>
+            <h2>泛听扩展（原视频 CC 字幕）</h2>
+            <p class="scene-sub">精听之外的真实母语语流泛听：TED-Ed / Kurzgesagt / The Economist / Vox / SciShow 原声频道（可开启 CC 英文字幕）。</p>
+          </div>
+        </div>
+        {extensive_cards}
+      </section>
+
+      <section class="section-band">
+        <div class="section-heading">
+          <div>
+            <h2>扩展泛读推荐</h2>
+            <p class="scene-sub">科普 / 文化 / 商业外媒延伸阅读外链（共 {len(extensive_reading)} 篇，独立于「阅读」2026 短文精练）。</p>
+          </div>
+        </div>
+        {extensive_reading_cards}
+      </section>
+      {_subtab_next_cta_html("english", "extensive")}
     </div>
     """

@@ -410,22 +410,28 @@ class SiteRenderingTests(unittest.TestCase):
         self.assertNotIn("雅思", html)
         js = load_app_script()
         self.assertIn("details.toefl-quiz-gate", js)
-        self.assertIn("if (en.blankTotal > 0)", js)
+        self.assertIn("if (enl.blankTotal > 0)", js)
 
     def test_today_panel_renders_task_sub_progress_holders(self) -> None:
         pack = fallback_study_pack("2026-12-17", "N5-starter")
         html = _today_panel_html("2026-12-17", pack)
-        for key in ("en_input", "jp_grammar", "jp_input", "jp_output"):
+        for key in ("en_reading", "en_listen", "en_output", "en_speaking", "jp_read", "jp_grammar", "jp_output", "jp_listen"):
             self.assertIn(f'data-task-progress="{key}"', html)
 
     def test_app_js_checkin_rules_no_premature_completion(self) -> None:
         js = load_app_script()
-        self.assertIn("function getEnInputProgress()", js)
-        self.assertIn("function maybeCompleteEnInput(", js)
+        self.assertIn("function getEnReadingProgress()", js)
+        self.assertIn("function getEnListenProgress()", js)
+        self.assertIn("function getEnOutputProgress()", js)
+        self.assertIn("function getJpReadProgress()", js)
         self.assertIn("function getJpGrammarProgress()", js)
+        self.assertIn("function getJpOutputProgress()", js)
+        self.assertIn("function getJpListenProgress()", js)
+        self.assertIn("function updateSubtabNextCtas(", js)
         self.assertIn("function renderTaskSubProgress()", js)
         self.assertIn("rounds_completed", js)
         self.assertIn("drafts.every(Boolean)", js)
+        self.assertNotIn("dailyChecks.length || 9", js)
         self.assertNotIn(
             'if (allowAutoComplete && quizId === "en_listen" && cards.length > 0 && locked === cards.length) {\n        markTaskCompleted("en_input");',
             js,
@@ -434,9 +440,11 @@ class SiteRenderingTests(unittest.TestCase):
             'if (fromDrillDone) {\n        markTaskCompleted("jp_grammar");',
             js,
         )
-        # Ensure updateQuizScore delegates both en_listen and en_read to maybeCompleteEnInput
-        self.assertIn('quizId === "en_listen" || quizId === "en_read"', js)
-        self.assertIn("maybeCompleteEnInput(allowAutoComplete)", js)
+        self.assertIn('else if (quizId === "en_read")', js)
+        self.assertIn("maybeCompleteEnListen(allowAutoComplete)", js)
+        self.assertIn("maybeCompleteEnReading(allowAutoComplete)", js)
+        self.assertIn("maybeCompleteJpRead(allowAutoComplete)", js)
+        self.assertIn("maybeCompleteJpListen(allowAutoComplete)", js)
 
     def test_workflow_push_paths_and_build_version_linkage(self) -> None:
         import yaml
@@ -567,14 +575,21 @@ class SiteRenderingTests(unittest.TestCase):
 
     def test_round3_today_eight_tasks_and_reading_quiz_count_unified(self) -> None:
         from digest_app.local_site import DAILY_TASKS, TASK_JUMP_TARGETS
+        from digest_app.render.helpers import CANONICAL_EXAM_FLOW
 
-        self.assertEqual(len(DAILY_TASKS), 9)
-        self.assertEqual(DAILY_TASKS[2][0], "en_builder")
-        self.assertEqual(DAILY_TASKS[4][0], "en_speaking")
-        self.assertEqual(TASK_JUMP_TARGETS["en_speaking"][0], "english")
-        self.assertEqual(TASK_JUMP_TARGETS["en_speaking"][1], "speaking")
-        self.assertEqual(TASK_JUMP_TARGETS["en_builder"][1], "en_output")
-        self.assertEqual(TASK_JUMP_TARGETS["en_builder"][3], "en-sentence-builder-section")
+        total = len(DAILY_TASKS)
+        task_keys = [k for k, _ in DAILY_TASKS]
+        self.assertEqual(
+            task_keys,
+            [
+                "en_reading", "en_listen", "en_output", "en_speaking", "en_vocab",
+                "jp_read", "jp_grammar", "jp_output", "jp_listen", "jp_vocab",
+            ],
+        )
+        for group, flow in CANONICAL_EXAM_FLOW.items():
+            for subtab_key, task_key, _ in flow:
+                self.assertEqual(TASK_JUMP_TARGETS[task_key][0], group)
+                self.assertEqual(TASK_JUMP_TARGETS[task_key][1], subtab_key)
 
         pack = fallback_study_pack("2026-12-16", "N5-starter", japanese_week=1)
         self.assertEqual(_expected_reading_tags("2026-12-16"), READING_REQUIRED_TAGS)
@@ -599,16 +614,35 @@ class SiteRenderingTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             html = write_local_site(Path(td), "site", "2026-12-16", [], None, None, study_pack=pack).read_text(encoding="utf-8")
-        self.assertIn("今日 9 项核心打卡", html)
-        self.assertIn("今日进度 0 / 9", html)
+        self.assertIn(f"今日 {total} 项核心打卡", html)
+        self.assertIn(f"今日进度 0 / {total}", html)
         self.assertIn('data-task-key="en_speaking"', html)
         self.assertNotIn('data-tab="speaking"', html)
         self.assertNotIn('id="panel-speaking"', html)
         self.assertIn('data-subtab-group="english" data-subtab-key="speaking"', html)
         self.assertEqual(html.count('class="nav-button'), 5)
-        self.assertIn('data-task-key="en_builder"', html)
-        self.assertIn('data-jump-target="en-sentence-builder-section"', html)
         self.assertIn("托福阅读自测（共 4 题）", html)
+
+        # Canonical sub-tab pill order matches Reading->Listening->Writing->Speaking and JP exam order
+        import re
+
+        en_strip = re.findall(
+            r'class="option-button[^"]*"[^>]*data-subtab-group="english" data-subtab-key="([^"]+)"',
+            html,
+        )
+        jp_strip = re.findall(
+            r'class="option-button[^"]*"[^>]*data-subtab-group="japanese" data-subtab-key="([^"]+)"',
+            html,
+        )
+        self.assertEqual(en_strip, ["reading", "listen", "en_output", "speaking", "extensive"])
+        self.assertEqual(jp_strip, ["jp_read", "jp_grammar", "jp_output", "jp_listen"])
+
+        # Every rendered EN & JP sub-tab includes exactly one unified bottom next-CTA button
+        for group, keys in (("english", en_strip), ("japanese", jp_strip)):
+            for key in keys:
+                token = f'data-subtab-cta-for="{group}:{key}"'
+                self.assertEqual(html.count(token), 1, f"Missing or duplicate CTA for {group}:{key}")
+        self.assertNotIn("onclick=", html.lower())
 
     def test_security_headers_cw_independence_segment_voices_and_workflow_hardening(self) -> None:
         import yaml

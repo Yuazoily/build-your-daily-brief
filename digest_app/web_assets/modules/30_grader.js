@@ -475,18 +475,32 @@
 
     // Multiple-choice grading with lock-after-submit & persistence
     const savedQuiz = loadJSON(quizKey, {});
-    function maybeCompleteEnInput(allowAutoComplete = true) {
+    function maybeCompleteEnReading(allowAutoComplete = true) {
       renderTaskSubProgress();
       if (!allowAutoComplete) return;
-      if (getEnInputProgress().allDone) {
-        markTaskCompleted("en_input");
+      if (getEnReadingProgress().allDone) {
+        markTaskCompleted("en_reading");
       }
     }
-    function maybeCompleteJpInput(allowAutoComplete = true) {
+    function maybeCompleteEnListen(allowAutoComplete = true) {
       renderTaskSubProgress();
       if (!allowAutoComplete) return;
-      if (getJpInputProgress().allDone) {
-        markTaskCompleted("jp_input");
+      if (getEnListenProgress().allDone) {
+        markTaskCompleted("en_listen");
+      }
+    }
+    function maybeCompleteJpRead(allowAutoComplete = true) {
+      renderTaskSubProgress();
+      if (!allowAutoComplete) return;
+      if (getJpReadProgress().allDone) {
+        markTaskCompleted("jp_read");
+      }
+    }
+    function maybeCompleteJpListen(allowAutoComplete = true) {
+      renderTaskSubProgress();
+      if (!allowAutoComplete) return;
+      if (getJpListenProgress().allDone) {
+        markTaskCompleted("jp_listen");
       }
     }
     function updateQuizScore(quizId, allowAutoComplete = true) {
@@ -508,19 +522,20 @@
             setExamAudioLockedState(false, true);
           }
         }
-      }
-      if (quizId === "en_listen" || quizId === "en_read") {
-        maybeCompleteEnInput(allowAutoComplete);
-      }
-      if (quizId === "jp_read") {
+        maybeCompleteEnListen(allowAutoComplete);
+      } else if (quizId === "en_read") {
+        maybeCompleteEnReading(allowAutoComplete);
+      } else if (quizId === "jp_read") {
         const cardArr = Array.from(cards);
         const transBox = document.getElementById("jp-reading-trans");
         if (transBox && cardArr.length > 0 && cardArr.every((c) => c.dataset.locked === "1")) {
           transBox.hidden = false;
         }
-      }
-      if (quizId === "jp_dlg" || quizId === "jp_qr" || quizId === "jp_voca" || quizId === "jp_read") {
-        maybeCompleteJpInput(allowAutoComplete);
+        maybeCompleteJpRead(allowAutoComplete);
+      } else if (quizId === "jp_voca") {
+        maybeCompleteJpRead(allowAutoComplete);
+      } else if (quizId === "jp_dlg" || quizId === "jp_qr") {
+        maybeCompleteJpListen(allowAutoComplete);
       }
     }
     function gradeQuizButton(btn, persist) {
@@ -622,7 +637,7 @@
       });
       const el = document.getElementById("blanks-score");
       if (el) el.textContent = `${correct} / ${cards.length}`;
-      maybeCompleteEnInput(allowAutoComplete);
+      maybeCompleteEnListen(allowAutoComplete);
     }
     function gradeBlank(idx, userRaw, persist) {
       const card = document.querySelector(`[data-blank-card="${idx}"]`);

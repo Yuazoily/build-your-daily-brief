@@ -175,7 +175,7 @@ class StudyJapaneseTests(unittest.TestCase):
             )
             html = index_path.read_text(encoding="utf-8")
             self.assertIn('data-task-key="jp_grammar"', html)
-            self.assertIn("今日 9 项核心打卡", html)
+            self.assertIn("今日 10 项核心打卡", html)
             self.assertIn('id="jp-cheat-drawer"', html)
             self.assertIn('id="jp-conjugation-drill"', html)
             self.assertIn('data-builder-card="0"', html)
@@ -183,7 +183,7 @@ class StudyJapaneseTests(unittest.TestCase):
             app_js = next((index_path.parent / "assets").glob("app.*.js")).read_text(encoding="utf-8")
             style_css = next((index_path.parent / "assets").glob("style.*.css")).read_text(encoding="utf-8")
             self.assertIn('"japanese_week": 3', html)
-            self.assertIn("4 项任务", html)
+            self.assertIn("5 项任务", html)
             self.assertIn("--correct: #15803d;", style_css)
             self.assertIn("--wrong: #b42318;", style_css)
             self.assertIn("function isJpDrillVisible()", app_js)
@@ -1828,8 +1828,8 @@ console.log("JP_DRILL_DEDUPE_OK");
             self.assertIn('data-qr-play-all="0"', html)
             self.assertIn('选项 1（盲听选择）', html)
             self.assertIn('"jp_listening_mode": "quick_response"', html)
-            # Verify 4 new JP subtabs
-            for key in ("jp_read", "jp_dlg", "jp_grammar", "jp_output"):
+            # Verify 4 canonical JLPT subtabs
+            for key in ("jp_read", "jp_grammar", "jp_output", "jp_listen"):
                 self.assertIn(f'data-subtab-key="{key}"', html)
 
         # 5) N4 offline fallback uses N4 pools cleanly

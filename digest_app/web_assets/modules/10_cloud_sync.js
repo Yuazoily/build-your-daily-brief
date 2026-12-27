@@ -92,7 +92,7 @@
             const reconciled = mergeTasksCompletedWins(latestLocal, data.merged);
             saveDailyTasks(RUN_DATE, reconciled);
             dailyChecks.forEach((cb) => {
-              cb.checked = Boolean(reconciled[cb.dataset.taskKey]);
+              cb.checked = isTaskCheckedEffective(reconciled, cb.dataset.taskKey);
             });
             updateChecklistUI(false);
           } else if (payload.kind === "jp_drill") {
@@ -299,7 +299,7 @@
         if (Object.keys(localOnlyReset).length) localOnlyTasks._reset_at = localOnlyReset;
         saveDailyTasks(RUN_DATE, mergedTasks);
         dailyChecks.forEach((cb) => {
-          cb.checked = Boolean(mergedTasks[cb.dataset.taskKey]);
+          cb.checked = isTaskCheckedEffective(mergedTasks, cb.dataset.taskKey);
         });
 
         // 2. Quiz / Blanks / Phon / Bugs / Warmup merge

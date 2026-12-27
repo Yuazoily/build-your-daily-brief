@@ -240,7 +240,7 @@
       });
       const el = document.getElementById("phon-score");
       if (el) el.textContent = `${correct} / ${cards.length}`;
-      maybeCompleteJpInput(allowAutoComplete);
+      maybeCompleteJpListen(allowAutoComplete);
     }
     function gradePhonButton(btn, persist) {
       const idx = btn.dataset.phonIdx;
@@ -833,7 +833,7 @@
         if (jpDrillQueue.length > 0 && jpDrillFirstAttempted > 0 && !jpDrillRoundRecorded) {
           jpDrillRoundRecorded = true;
           updateDrillStatsUI(0, 0, 1);
-          maybeCompleteJpGrammar(true);
+          maybeCompleteJpOutput(true);
         } else {
           updateDrillStatsUI(0, 0, 0);
         }

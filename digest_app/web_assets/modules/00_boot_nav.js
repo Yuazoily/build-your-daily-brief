@@ -87,6 +87,7 @@
     }
     function activateSubtab(group, key) {
       if (!group || !key) return;
+      if (group === "japanese" && key === "jp_dlg") key = "jp_listen";
       const btns = document.querySelectorAll(`.option-button[data-subtab-group="${group}"]`);
       const subs = document.querySelectorAll(`[data-subtab-panel="${group}"]`);
       if (!subs.length) return;
@@ -149,6 +150,18 @@
     document.querySelectorAll(".option-button[data-subtab-group]").forEach((btn) => {
       btn.addEventListener("click", () => {
         activateSubtab(btn.dataset.subtabGroup, btn.dataset.subtabKey);
+      });
+    });
+    document.querySelectorAll(".subtab-next-btn[data-subtab-next-group]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetTab = btn.dataset.targetTab || btn.dataset.subtabNextGroup || "today";
+        const targetSubtab = btn.dataset.targetSubtab || "";
+        if (targetTab === "today") {
+          activate("today");
+          return;
+        }
+        activateSubtab(targetTab, targetSubtab);
+        window.scrollTo(0, 0);
       });
     });
 

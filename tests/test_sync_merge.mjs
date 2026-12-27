@@ -330,7 +330,8 @@ test("app.js quiz gate audio-ended hint is non-blocking and updates hint on audi
   assert.ok(js.includes("toefl-audio-done-hint"));
   assert.ok(js.includes('dataset.audioCompleted = "true"'));
   assert.ok(!js.includes("gate.disabled = true"));
-  assert.ok(js.includes("getEnInputProgress()"));
+  assert.ok(js.includes("getEnReadingProgress()"));
+  assert.ok(js.includes("getEnListenProgress()"));
   assert.ok(js.includes("__SYNC_MERGE__"));
   assert.ok(js.includes("tasksCacheByDate"));
   assert.ok(js.includes("createDocumentFragment"));
@@ -1325,9 +1326,13 @@ test("mergeDailyProgress(tasks) clears stale _reset_at after a newer completion"
   assert.equal(afterNewReset._reset_at?.en_input, 4000);
 });
 
-test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefixes and handles check -> uncheck -> auto-complete + out-of-order sync", async () => {
+test("app.js simulated-DOM harness: boots cleanly across canonical NEXT_PRIORITY prefixes, handles check -> uncheck -> auto-complete, legacy keys, and next-CTA progression", async () => {
   const appSrc = loadAppBundle();
-  const nextPriority = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "en_vocab", "jp_vocab"];
+  const nextPriority = [
+    "en_reading", "en_listen", "en_output", "en_speaking",
+    "jp_read", "jp_grammar", "jp_output", "jp_listen",
+    "en_vocab", "jp_vocab",
+  ];
 
   function makeEl(tag, attrs = {}) {
     const listeners = {};
@@ -1371,6 +1376,7 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
 
   function bootWithTasks(initialTasks, options = {}) {
     const store = new Map([["db_tasks_2026-12-25", JSON.stringify(initialTasks)]]);
+    if (options.history) store.set("db_study_history_v1", JSON.stringify(options.history));
     const localStorage = {
       getItem: (k) => (store.has(k) ? store.get(k) : null),
       setItem: (k, v) => store.set(k, String(v)),
@@ -1405,6 +1411,23 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
     ];
     enBuilderPool.querySelectorAll = (sel) => (sel === "[data-en-chunk-idx]" ? enBuilderChips : []);
     enBuilderCard.querySelector = () => null;
+
+    const ctaButtons = [
+      ...["reading", "listen", "en_output", "speaking", "extensive"].map((k) =>
+        makeEl("button", { className: "subtab-next-btn", dataset: { subtabNextGroup: "english", subtabNextFrom: k } })
+      ),
+      ...["jp_read", "jp_grammar", "jp_output", "jp_listen"].map((k) =>
+        makeEl("button", { className: "subtab-next-btn", dataset: { subtabNextGroup: "japanese", subtabNextFrom: k } })
+      ),
+    ];
+    const ctaByKey = new Map(ctaButtons.map((b) => [`${b.dataset.subtabNextGroup}:${b.dataset.subtabNextFrom}`, b]));
+    const jpSubtabBtns = ["jp_read", "jp_grammar", "jp_output", "jp_listen"].map((k) =>
+      makeEl("button", { className: "option-button", dataset: { subtabGroup: "japanese", subtabKey: k } })
+    );
+    const jpSubtabPanels = ["jp_read", "jp_grammar", "jp_output", "jp_listen"].map((k) =>
+      makeEl("div", { dataset: { subtabPanel: "japanese", subtabKey: k }, hidden: k !== "jp_read" })
+    );
+    let scrollCalls = 0;
 
     const byId = {
       "daily-brief-config": makeEl("script", { textContent: JSON.stringify({ run_date: "2026-12-25", japanese_week: 1, japanese_level: "N5-starter", jp_stage: { stage_key: "N5-W1", label: "Week 1" } }) }),
@@ -1441,6 +1464,9 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
         if (sel === ".daily-check") return checkEls;
         if (sel === "[data-en-builder-card]") return options.withEnBuilder ? [enBuilderCard] : [];
         if (sel === ".cw-input") return options.withCw ? [cwInput] : [];
+        if (sel === ".subtab-next-btn[data-subtab-next-group]") return ctaButtons;
+        if (sel === '.option-button[data-subtab-group="japanese"]') return jpSubtabBtns;
+        if (sel === '[data-subtab-panel="japanese"]') return jpSubtabPanels;
         return [];
       },
       createElement: (tag) => makeEl(tag),
@@ -1460,7 +1486,7 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
       location: { protocol: options.protocol || "file:", hash: "" },
       history: { replaceState() {} },
       navigator: {},
-      scrollTo() {},
+      scrollTo() { scrollCalls += 1; },
       HTMLAudioElement: class {},
       fetch: fetchFn,
       setTimeout,
@@ -1496,41 +1522,92 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
       buildAnkiTsv,
     };
     vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
-    return { checkByKey, store, enBuilderChips, enBuilderCheck, cwInput, byId, pendingFetches };
+    return {
+      checkByKey,
+      store,
+      enBuilderChips,
+      enBuilderCheck,
+      cwInput,
+      byId,
+      ctaByKey,
+      jpSubtabBtns,
+      jpSubtabPanels,
+      getScrollCalls: () => scrollCalls,
+      pendingFetches,
+    };
   }
 
-  // 1. Every prefix of NEXT_PRIORITY (specifically including 4 EN tasks done -> nextKey === "jp_grammar") must boot with zero errors!
+  // 1. Every prefix of canonical NEXT_PRIORITY (4 EN tasks done -> nextKey === "jp_read") boots with zero errors!
   for (let n = 0; n <= nextPriority.length; n += 1) {
     const tasks = {};
     for (let i = 0; i < n; i += 1) tasks[nextPriority[i]] = true;
     const res = bootWithTasks(tasks);
     if (n === 4) {
-      assert.equal(res.byId["next-action-title"].textContent, "日语拼句助词 + 变形反射");
+      assert.equal(res.byId["next-action-title"].textContent, "日语词汇·读解");
+    }
+    if (n === 10) {
+      assert.equal(res.byId["progress-label"].textContent, "今日进度 10 / 10");
+      assert.equal(res.ctaByKey.get("english:reading").dataset.targetTab, "today");
+      assert.equal(res.ctaByKey.get("japanese:jp_listen").dataset.targetTab, "today");
     }
   }
 
-  // 2. Accidental check -> immediate uncheck -> true completion via en_builder auto-check + stale cloud response must stay checked!
+  // 2. Next-CTA states: in-progress secondary -> completed primary -> wrap-around skipped -> module done #today
+  const hCta = bootWithTasks({ jp_read: true, jp_output: true });
+  assert.equal(hCta.ctaByKey.get("japanese:jp_read").textContent, "本页已完成 · 前往 语法·拼句 →");
+  assert.equal(hCta.ctaByKey.get("japanese:jp_read").classList.contains("is-primary"), true);
+  assert.equal(hCta.ctaByKey.get("japanese:jp_grammar").textContent, "下一项：变形·造句 →");
+  assert.equal(hCta.ctaByKey.get("japanese:jp_grammar").classList.contains("is-primary"), false);
+  // jp_output done + jp_listen unfinished -> jumps to jp_listen
+  assert.equal(hCta.ctaByKey.get("japanese:jp_output").dataset.targetSubtab, "jp_listen");
+  // Click CTA switches subtab, updates ARIA, and scrolls to top
+  const beforeScroll = hCta.getScrollCalls();
+  hCta.ctaByKey.get("japanese:jp_read").dispatch("click");
+  assert.equal(hCta.jpSubtabPanels.find((p) => p.dataset.subtabKey === "jp_grammar").hidden, false);
+  assert.equal(hCta.jpSubtabBtns.find((b) => b.dataset.subtabKey === "jp_grammar").getAttribute("aria-selected"), "true");
+  assert.ok(hCta.getScrollCalls() > beforeScroll);
+
+  // Wrap-around: jp_listen done while jp_grammar was skipped -> jumps back to jp_grammar
+  const hWrap = bootWithTasks({ jp_read: true, jp_output: true, jp_listen: true });
+  assert.equal(hWrap.ctaByKey.get("japanese:jp_listen").textContent, "本页已完成 · 前往 语法·拼句 →");
+  assert.equal(hWrap.ctaByKey.get("japanese:jp_listen").dataset.targetSubtab, "jp_grammar");
+
+  // All 4 JP sub-tabs done -> module complete CTA points to today even if jp_vocab app check is still unchecked
+  const hJpDone = bootWithTasks({ jp_read: true, jp_grammar: true, jp_output: true, jp_listen: true });
+  assert.equal(hJpDone.ctaByKey.get("japanese:jp_grammar").textContent, "本模块已完成 · 返回今日打卡 →");
+  assert.equal(hJpDone.ctaByKey.get("japanese:jp_grammar").dataset.targetTab, "today");
+
+  // 3. Legacy keys (en_input/jp_input) hydrate seamlessly without overriding explicit resets or double-counting
+  const hLegacy = bootWithTasks({ en_input: true, jp_input: true, en_listen: false, _reset_at: { en_listen: 5000 } });
+  assert.equal(hLegacy.checkByKey.get("en_reading").checked, true);
+  assert.equal(hLegacy.checkByKey.get("en_listen").checked, false);
+  assert.equal(hLegacy.checkByKey.get("jp_read").checked, true);
+  assert.equal(hLegacy.checkByKey.get("jp_listen").checked, true);
+  assert.equal(hLegacy.byId["progress-label"].textContent, "今日进度 3 / 10");
+
+  // 4. Accidental check -> immediate uncheck -> true completion via en_output (builder + writing done) + stale cloud response must stay checked!
   let resolveStaleUncheck = null;
   const h = bootWithTasks({}, {
     protocol: "https:",
     withEnBuilder: true,
+    history: [{ id: "en_2026-12-25", completed_date: "2026-12-25", kind: "en" }],
     fetchFn(url, init) {
       if (String(url).includes("/api/sync") && (!init || !init.method || init.method === "GET")) {
         return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, daily: {} }) });
       }
       const body = init?.body ? JSON.parse(init.body) : {};
-      if (body?.kind === "tasks" && body?.patch?.en_builder === false) {
+      if (body?.kind === "tasks" && body?.patch?.en_output === false) {
         return new Promise((resolve) => { resolveStaleUncheck = resolve; });
       }
       return Promise.resolve({
         ok: true,
         status: 200,
-        json: async () => ({ ok: true, merged: { en_builder: true, _updated_at: { en_builder: body?.patch?._updated_at?.en_builder || Date.now() } } }),
+        json: async () => ({ ok: true, merged: { en_output: true, _updated_at: { en_output: body?.patch?._updated_at?.en_output || Date.now() } } }),
       });
     },
   });
 
-  const cb = h.checkByKey.get("en_builder");
+  const cb = h.checkByKey.get("en_output");
   cb.checked = true;
   cb.dispatch("change");
   assert.equal(cb.checked, true);
@@ -1539,17 +1616,17 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
   cb.dispatch("change");
   assert.equal(cb.checked, false);
   const afterUncheck = JSON.parse(h.store.get("db_tasks_2026-12-25"));
-  assert.equal(afterUncheck.en_builder, false);
-  assert.ok(afterUncheck._reset_at?.en_builder > 0);
+  assert.equal(afterUncheck.en_output, false);
+  assert.ok(afterUncheck._reset_at?.en_output > 0);
 
-  // Now actually finish en_builder -> must auto-check & clear _reset_at!
+  // Now finish final en_builder card with today's writing already saved -> must auto-check en_output & clear _reset_at!
   h.enBuilderChips[0].dispatch("click");
   h.enBuilderChips[1].dispatch("click");
   h.enBuilderCheck.dispatch("click");
   assert.equal(cb.checked, true);
   const afterComplete = JSON.parse(h.store.get("db_tasks_2026-12-25"));
-  assert.equal(afterComplete.en_builder, true);
-  assert.equal(afterComplete._reset_at?.en_builder, undefined);
+  assert.equal(afterComplete.en_output, true);
+  assert.equal(afterComplete._reset_at?.en_output, undefined);
 
   // Resolve the earlier out-of-order uncheck response -> must NOT revert cb.checked!
   if (resolveStaleUncheck) {
@@ -1558,19 +1635,19 @@ test("app.js simulated-DOM harness: boots cleanly across all NEXT_PRIORITY prefi
       status: 200,
       json: async () => ({
         ok: true,
-        merged: { en_builder: false, _reset_at: { en_builder: afterUncheck._reset_at.en_builder } },
+        merged: { en_output: false, _reset_at: { en_output: afterUncheck._reset_at.en_output } },
       }),
     });
     await new Promise((r) => setTimeout(r, 20));
   }
   assert.equal(cb.checked, true);
-  assert.equal(JSON.parse(h.store.get("db_tasks_2026-12-25")).en_builder, true);
+  assert.equal(JSON.parse(h.store.get("db_tasks_2026-12-25")).en_output, true);
 
-  // 3. Filling the final Complete-the-Words blank auto-checks en_input when no other input cards exist
+  // 5. Filling the final Complete-the-Words blank auto-checks en_reading (1:1 with reading sub-tab)
   const hCw = bootWithTasks({}, { withCw: true });
   hCw.cwInput.value = "test";
   hCw.cwInput.dispatch("input");
-  assert.equal(hCw.checkByKey.get("en_input").checked, true);
+  assert.equal(hCw.checkByKey.get("en_reading").checked, true);
 });
 
 test("FSRS-5 scheduling: 4-rating monotonicity, same-day review, and stability >= 90 auto-graduation", () => {

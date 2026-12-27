@@ -1,56 +1,101 @@
+    const STUDY_SUBTAB_FLOW = {
+      english: [
+        { subtab: "reading", taskKey: "en_reading", label: "阅读" },
+        { subtab: "listen", taskKey: "en_listen", label: "听力" },
+        { subtab: "en_output", taskKey: "en_output", label: "写作" },
+        { subtab: "speaking", taskKey: "en_speaking", label: "口语" },
+      ],
+      japanese: [
+        { subtab: "jp_read", taskKey: "jp_read", label: "词汇·读解" },
+        { subtab: "jp_grammar", taskKey: "jp_grammar", label: "语法·拼句" },
+        { subtab: "jp_output", taskKey: "jp_output", label: "变形·造句" },
+        { subtab: "jp_listen", taskKey: "jp_listen", label: "听解·辨音" },
+      ],
+    };
+    const LEGACY_TASK_ALIASES = {
+      en_reading: ["en_input"],
+      en_listen: ["en_input"],
+      jp_read: ["jp_input"],
+      jp_listen: ["jp_input"],
+    };
+    function isTaskCheckedEffective(taskObj, taskKey) {
+      if (!taskObj || typeof taskObj !== "object" || !taskKey) return false;
+      if (taskObj[taskKey] !== undefined) return Boolean(taskObj[taskKey]);
+      if (Number(taskObj._reset_at?.[taskKey] || 0) > 0) return false;
+      const aliases = LEGACY_TASK_ALIASES[taskKey];
+      return Boolean(aliases && aliases.some((oldKey) => Boolean(taskObj[oldKey])));
+    }
+    function isPastDayAllDone(pastObj, taskKeys) {
+      if (!pastObj || typeof pastObj !== "object" || !taskKeys.length) return false;
+      if (taskKeys.every((tk) => isTaskCheckedEffective(pastObj, tk))) return true;
+      const hasEnApp = Boolean(pastObj.en_vocab);
+      const legacyCore = ["en_input", "en_output", "en_speaking", "jp_vocab", "jp_grammar", "jp_input", "jp_output"];
+      return hasEnApp && legacyCore.every((k) => Boolean(pastObj[k]));
+    }
     const NEXT_ACTION_META = {
-      en_input: {
-        title: "英语听读 + 即点做题",
-        desc: "先盲听今日精听音频并做题，迅速进入英语状态。",
+      en_reading: {
+        title: "英语阅读 + 补全单词",
+        desc: "按 2026 托福考试顺序，先完成短文阅读 4 题与 10 空补全单词。",
+        tab: "english",
+        subtab: "reading",
+        anchor: "",
+        cta: "去阅读 →"
+      },
+      en_listen: {
+        title: "英语听力精练（4题）",
+        desc: "先盲听今日精听音频并做完 4 道听力题，迅速练出语感。",
         tab: "english",
         subtab: "listen",
         anchor: "",
-        cta: "去听读 →"
-      },
-      en_builder: {
-        title: "英语连词成句热身（5题）",
-        desc: "在「句子输出」顶部完成 5 道 2026 Build a Sentence，全部锁定后自动打卡。",
-        tab: "english",
-        subtab: "en_output",
-        anchor: "en-sentence-builder-section",
-        cta: "去连词 →"
+        cta: "去听力 →"
       },
       en_output: {
-        title: "中译英积木实战",
-        desc: "用 30 秒看骨架再盲写输出，完成后自动纳入明日复习。",
+        title: "英语连词成句 + 写作输出",
+        desc: "完成本页 5 道连词成句并提交中译英热身或真题整篇，全部完成后自动打卡。",
         tab: "english",
         subtab: "en_output",
         anchor: "",
-        cta: "去练句 →"
+        cta: "去写作 →"
       },
       en_speaking: {
         title: "英语口语跟读 / 面试",
-        desc: "前往 English → 口语实战完成跟读复述或模拟面试并录音评测。",
+        desc: "前往 English → 口语完成跟读复述或模拟面试并录音评测。",
         tab: "english",
         subtab: "speaking",
         anchor: "",
         cta: "去口语 →"
       },
-      jp_input: {
-        title: "日语词汇读解 + 听解辨音",
-        desc: "完成词汇 4 题、读解 2 题、当日听解（对话或即时应答）及 3 组长促音辨音。",
+      jp_read: {
+        title: "日语词汇·读解",
+        desc: "完成文字词汇 4 题与读解 2 题，按 JLPT 顺序热身。",
         tab: "japanese",
         subtab: "jp_read",
-        cta: "去练题 →"
+        anchor: "",
+        cta: "去练词读 →"
       },
       jp_grammar: {
-        title: "日语拼句助词 + 变形反射",
-        desc: "完成「语法·拼句」的 3 道拼句与 3 道助词填空，以及「变形·造句」的 1 轮 10 题变形反射后自动打卡。",
+        title: "日语语法·拼句（拼句 + 助词）",
+        desc: "完成本页 3 道拼句与 3 道助词填空后自动打卡。",
         tab: "japanese",
         subtab: "jp_grammar",
+        anchor: "",
         cta: "去拼句 →"
       },
       jp_output: {
-        title: "中译日助词造句",
-        desc: "把今天学到的助词位置落笔写成完整句子。",
+        title: "日语变形·造句（变形 + 造句）",
+        desc: "完成本页 1 轮 10 题变形反射并提交中译日造句后自动打卡。",
         tab: "japanese",
         subtab: "jp_output",
-        cta: "去造句 →"
+        anchor: "",
+        cta: "去练造句 →"
+      },
+      jp_listen: {
+        title: "日语听解·辨音",
+        desc: "完成当日听解（对话或即时应答）及 3 组长促音辨音。",
+        tab: "japanese",
+        subtab: "jp_listen",
+        anchor: "",
+        cta: "去听解 →"
       },
       en_vocab: {
         title: "英语核心词汇 15 新词",
@@ -67,7 +112,9 @@
         cta: ""
       }
     };
-    const NEXT_PRIORITY = ["en_input", "en_builder", "en_output", "en_speaking", "jp_grammar", "jp_input", "jp_output", "en_vocab", "jp_vocab"];
+    const NEXT_PRIORITY = ["en_reading", "en_listen", "en_output", "en_speaking", "jp_read", "jp_grammar", "jp_output", "jp_listen", "en_vocab", "jp_vocab"];
+    let enWritingSubmittedToday = false;
+    let jpOutputSubmittedToday = false;
     let jpDrillStatsCache = null;
     function getJpDrillStats() {
       if (!jpDrillStatsCache) {
@@ -77,103 +124,189 @@
       return jpDrillStatsCache;
     }
 
-    function getEnBuilderProgress() {
-      const total = enBuilderCards.length;
-      const done = enBuilderCards.filter((c) => c.dataset.locked === "1").length;
-      if (window.__SYNC_MERGE__?.computeEnBuilderProgress) {
-        return window.__SYNC_MERGE__.computeEnBuilderProgress({ done, total });
-      }
-      return { done, total, allDone: total > 0 && done === total };
-    }
-
-    function getEnInputProgress() {
-      const listenTotal = enListenCards.length;
-      const blankTotal = enBlankCards.length;
+    function getEnReadingProgress() {
       const readTotal = enReadCards.length;
       const cwAllInputs = Array.from(document.querySelectorAll(".cw-input"));
       const cwTotal = cwAllInputs.length;
-      const listenDone = enListenCards.filter((c) => c.dataset.locked === "1").length;
-      const blankDone = blankTotal > 0 ? enBlankCards.filter((c) => c.dataset.locked === "1").length : 0;
       const readDone = enReadCards.filter((c) => c.dataset.locked === "1").length;
       const cwDone = cwTotal > 0 ? cwAllInputs.filter((inp) => String(inp.value || "").trim().length > 0).length : 0;
-      if (window.__SYNC_MERGE__?.computeEnInputProgress) {
-        return window.__SYNC_MERGE__.computeEnInputProgress({
-          listenDone,
-          listenTotal,
-          blankDone,
-          blankTotal,
-          readDone,
-          readTotal,
-          cwDone,
-          cwTotal,
-        });
-      }
-      const total = listenTotal + blankTotal + readTotal + cwTotal;
-      const done = listenDone + blankDone + readDone + cwDone;
+      const total = readTotal + cwTotal;
+      const allDone =
+        total > 0 &&
+        readDone === readTotal &&
+        (cwTotal === 0 || cwDone === cwTotal);
+      return { readDone, readTotal, cwDone, cwTotal, total, allDone };
+    }
+
+    function getEnListenProgress() {
+      const listenTotal = enListenCards.length;
+      const blankTotal = enBlankCards.length;
+      const listenDone = enListenCards.filter((c) => c.dataset.locked === "1").length;
+      const blankDone = blankTotal > 0 ? enBlankCards.filter((c) => c.dataset.locked === "1").length : 0;
+      const total = listenTotal + blankTotal;
       const allDone =
         total > 0 &&
         listenDone === listenTotal &&
-        (blankTotal === 0 || blankDone === blankTotal) &&
-        readDone === readTotal &&
-        (cwTotal === 0 || cwDone === cwTotal);
-      return {
-        listenDone, listenTotal,
-        blankDone, blankTotal,
-        readDone, readTotal,
-        cwDone, cwTotal,
-        done,
-        total,
-        ratio: total > 0 ? done / total : 0,
-        allDone,
-      };
+        (blankTotal === 0 || blankDone === blankTotal);
+      return { listenDone, listenTotal, blankDone, blankTotal, total, allDone };
+    }
+
+    function isEnWritingDoneToday() {
+      if (enWritingSubmittedToday) return true;
+      const raw = loadJSON(historyKey, []);
+      if (!Array.isArray(raw)) return false;
+      const trId = `en_${RUN_DATE}`;
+      const essayId = `en_essay_${RUN_DATE}`;
+      return raw.some((item) => item && (item.id === trId || item.id === essayId) && item.completed_date === RUN_DATE);
+    }
+
+    function getEnOutputProgress() {
+      const bTotal = enBuilderCards.length;
+      const bDone = enBuilderCards.filter((c) => c.dataset.locked === "1").length;
+      const writingDone = isEnWritingDoneToday();
+      const allDone = (bTotal === 0 || bDone === bTotal) && writingDone;
+      return { bDone, bTotal, writingDone, allDone };
+    }
+
+    function getJpReadProgress() {
+      const vocabTotal = jpVocabCards.length;
+      const readTotal = jpReadCards.length;
+      const vocabDone = jpVocabCards.filter((c) => c.dataset.locked === "1").length;
+      const readDone = jpReadCards.filter((c) => c.dataset.locked === "1").length;
+      const total = vocabTotal + readTotal;
+      const allDone =
+        total > 0 &&
+        vocabDone === vocabTotal &&
+        readDone === readTotal;
+      return { vocabDone, vocabTotal, readDone, readTotal, total, allDone };
     }
 
     function getJpGrammarProgress() {
+      const bTotal = jpBuilderCards.length;
+      const cTotal = jpClozeCards.length;
       const bDone = jpBuilderCards.filter((c) => c.dataset.locked === "1").length;
       const cDone = jpClozeCards.filter((c) => c.dataset.answeredCorrect === "0" || c.dataset.answeredCorrect === "1").length;
-      const drillSaved = getJpDrillStats();
-      const roundsCompleted = Number(drillSaved.rounds_completed || 0);
-      const allDone =
-        jpBuilderCards.length > 0 &&
-        bDone === jpBuilderCards.length &&
-        jpClozeCards.length > 0 &&
-        cDone === jpClozeCards.length &&
-        roundsCompleted >= 1;
-      return {
-        bDone, bTotal: jpBuilderCards.length,
-        cDone, cTotal: jpClozeCards.length,
-        roundsCompleted,
-        allDone,
-      };
+      const total = bTotal + cTotal;
+      const allDone = total > 0 && bDone === bTotal && cDone === cTotal;
+      return { bDone, bTotal, cDone, cTotal, total, allDone };
     }
 
-    function getJpInputProgress() {
-      const vocabDone = jpVocabCards.filter((c) => c.dataset.locked === "1").length;
-      const readDone = jpReadCards.filter((c) => c.dataset.locked === "1").length;
-      const useQr = jpQrCards.length > 0;
-      const listenCards = useQr ? jpQrCards : jpDlgCards;
-      const listenDone = listenCards.filter((c) => c.dataset.locked === "1").length;
-      const phonDone = jpPhonCards.filter((c) => c.dataset.locked === "1").length;
-      const total = jpVocabCards.length + jpReadCards.length + listenCards.length + jpPhonCards.length;
-      const allDone =
-        total > 0 &&
-        vocabDone === jpVocabCards.length &&
-        readDone === jpReadCards.length &&
-        listenDone === listenCards.length &&
-        phonDone === jpPhonCards.length;
-      return {
-        vocabDone, vocabTotal: jpVocabCards.length,
-        readDone, readTotal: jpReadCards.length,
-        listenDone, listenTotal: listenCards.length,
-        useQr,
-        phonDone, phonTotal: jpPhonCards.length,
-        allDone,
-      };
+    function isJpSentencesSubmittedToday() {
+      if (jpOutputSubmittedToday) return true;
+      const total = jpDraftBoxes.length;
+      if (!total) return true;
+      const raw = loadJSON(historyKey, []);
+      if (!Array.isArray(raw)) return false;
+      const ids = new Set(raw.filter((it) => it && it.completed_date === RUN_DATE).map((it) => it.id));
+      for (let i = 0; i < total; i += 1) {
+        if (!ids.has(`jp_${RUN_DATE}_${i}`)) return false;
+      }
+      return true;
     }
 
     function getJpOutputProgress() {
+      const total = jpDraftBoxes.length;
       const filled = jpDraftBoxes.filter((b) => String(b.value || "").trim().length > 0).length;
-      return { filled, total: jpDraftBoxes.length };
+      const drillSaved = getJpDrillStats();
+      const roundsCompleted = Number(drillSaved.rounds_completed || 0);
+      const hasDrill = Boolean(document.getElementById("jp-conjugation-drill"));
+      const submitted = isJpSentencesSubmittedToday();
+      const allDone = (!hasDrill || roundsCompleted >= 1) && (total === 0 || submitted);
+      return { filled, total, roundsCompleted, hasDrill, submitted, allDone };
+    }
+
+    function getJpListenProgress() {
+      const useQr = jpQrCards.length > 0;
+      const listenCards = useQr ? jpQrCards : jpDlgCards;
+      const listenTotal = listenCards.length;
+      const listenDone = listenCards.filter((c) => c.dataset.locked === "1").length;
+      const phonTotal = jpPhonCards.length;
+      const phonDone = jpPhonCards.filter((c) => c.dataset.locked === "1").length;
+      const total = listenTotal + phonTotal;
+      const allDone =
+        total > 0 &&
+        listenDone === listenTotal &&
+        phonDone === phonTotal;
+      return { listenDone, listenTotal, useQr, phonDone, phonTotal, total, allDone };
+    }
+
+    function maybeCompleteEnOutput(allowAutoComplete = true) {
+      renderTaskSubProgress();
+      if (!allowAutoComplete) return;
+      if (getEnOutputProgress().allDone) {
+        markTaskCompleted("en_output");
+      }
+    }
+
+    function maybeCompleteJpOutput(allowAutoComplete = true) {
+      renderTaskSubProgress();
+      if (!allowAutoComplete) return;
+      if (getJpOutputProgress().allDone) {
+        markTaskCompleted("jp_output");
+      }
+    }
+
+    function updateSubtabNextCtas(doneMap) {
+      const safeDone = doneMap && typeof doneMap === "object" ? doneMap : {};
+      document.querySelectorAll(".subtab-next-btn[data-subtab-next-group]").forEach((btn) => {
+        const group = btn.dataset.subtabNextGroup;
+        const fromSubtab = btn.dataset.subtabNextFrom;
+        const flow = STUDY_SUBTAB_FLOW[group];
+        if (!Array.isArray(flow) || !flow.length) return;
+        const curIdx = flow.findIndex((s) => s.subtab === fromSubtab);
+        if (curIdx === -1) {
+          const nextUnfinished = flow.find((s) => !safeDone[s.taskKey]);
+          if (nextUnfinished) {
+            btn.textContent = `前往 ${nextUnfinished.label} →`;
+            btn.dataset.targetTab = group;
+            btn.dataset.targetSubtab = nextUnfinished.subtab;
+            btn.classList.remove("is-primary", "is-module-done");
+          } else {
+            btn.textContent = "本模块已完成 · 返回今日打卡 →";
+            btn.dataset.targetTab = "today";
+            btn.dataset.targetSubtab = "";
+            btn.classList.add("is-primary", "is-module-done");
+          }
+          return;
+        }
+        const curDone = Boolean(safeDone[flow[curIdx].taskKey]);
+        let nextUnfinished = null;
+        for (let offset = 1; offset < flow.length; offset += 1) {
+          const cand = flow[(curIdx + offset) % flow.length];
+          if (!safeDone[cand.taskKey]) {
+            nextUnfinished = cand;
+            break;
+          }
+        }
+        if (curDone && !nextUnfinished) {
+          btn.textContent = "本模块已完成 · 返回今日打卡 →";
+          btn.dataset.targetTab = "today";
+          btn.dataset.targetSubtab = "";
+          btn.classList.add("is-primary", "is-module-done");
+          return;
+        }
+        if (curDone && nextUnfinished) {
+          btn.textContent = `本页已完成 · 前往 ${nextUnfinished.label} →`;
+          btn.dataset.targetTab = group;
+          btn.dataset.targetSubtab = nextUnfinished.subtab;
+          btn.classList.add("is-primary");
+          btn.classList.remove("is-module-done");
+          return;
+        }
+        // Current sub-tab is still in progress -> subtle secondary button to next exam step
+        const isLast = curIdx === flow.length - 1;
+        const targetItem = isLast ? nextUnfinished : flow[curIdx + 1];
+        if (targetItem) {
+          btn.textContent = `下一项：${targetItem.label} →`;
+          btn.dataset.targetTab = group;
+          btn.dataset.targetSubtab = targetItem.subtab;
+        } else {
+          btn.textContent = "返回今日打卡 →";
+          btn.dataset.targetTab = "today";
+          btn.dataset.targetSubtab = "";
+        }
+        btn.classList.remove("is-primary", "is-module-done");
+      });
     }
 
     function renderTaskSubProgress() {
@@ -182,27 +315,42 @@
         const el = taskProgressByKey.get(key);
         if (el) el.textContent = text;
       };
-      const en = getEnInputProgress();
-      const enParts = [`听力 ${en.listenDone}/${en.listenTotal}`];
-      if (en.blankTotal > 0) enParts.push(`听写 ${en.blankDone}/${en.blankTotal}`);
-      enParts.push(`阅读 ${en.readDone}/${en.readTotal}`);
-      if (en.cwTotal > 0) enParts.push(`补全 ${en.cwDone}/${en.cwTotal}`);
-      setSubText("en_input", enParts.join(" · "));
-      const enb = getEnBuilderProgress();
-      setSubText("en_builder", `连词 ${enb.done}/${enb.total}`);
+      const enr = getEnReadingProgress();
+      const enrParts = [`阅读 ${enr.readDone}/${enr.readTotal}`];
+      if (enr.cwTotal > 0) enrParts.push(`补全 ${enr.cwDone}/${enr.cwTotal}`);
+      setSubText("en_reading", enrParts.join(" · "));
+
+      const enl = getEnListenProgress();
+      const enlParts = [`听力 ${enl.listenDone}/${enl.listenTotal}`];
+      if (enl.blankTotal > 0) enlParts.push(`听写 ${enl.blankDone}/${enl.blankTotal}`);
+      setSubText("en_listen", enlParts.join(" · "));
+
+      const eno = getEnOutputProgress();
+      const enoParts = [];
+      if (eno.bTotal > 0) enoParts.push(`连词 ${eno.bDone}/${eno.bTotal}`);
+      enoParts.push(`写作 ${eno.writingDone ? 1 : 0}/1`);
+      setSubText("en_output", enoParts.join(" · "));
+
       const spDone = document.querySelectorAll('.en-repeat-playback:not([hidden]), [data-interview-playback]:not([hidden])').length;
       setSubText("en_speaking", spDone > 0 ? `已录 ${spDone} 段` : "跟读 / 面试");
+
+      const jpr = getJpReadProgress();
+      const jprParts = [];
+      if (jpr.vocabTotal > 0) jprParts.push(`词汇 ${jpr.vocabDone}/${jpr.vocabTotal}`);
+      if (jpr.readTotal > 0) jprParts.push(`读解 ${jpr.readDone}/${jpr.readTotal}`);
+      setSubText("jp_read", jprParts.join(" · "));
+
       const jpg = getJpGrammarProgress();
-      setSubText("jp_grammar", `拼句 ${jpg.bDone}/${jpg.bTotal} · 助词 ${jpg.cDone}/${jpg.cTotal} · 变形 ${jpg.roundsCompleted}/1 轮`);
-      const jpi = getJpInputProgress();
-      const jpiParts = [];
-      if (jpi.vocabTotal > 0) jpiParts.push(`词汇 ${jpi.vocabDone}/${jpi.vocabTotal}`);
-      if (jpi.readTotal > 0) jpiParts.push(`读解 ${jpi.readDone}/${jpi.readTotal}`);
-      if (jpi.listenTotal > 0) jpiParts.push(`${jpi.useQr ? "快反" : "对话"} ${jpi.listenDone}/${jpi.listenTotal}`);
-      jpiParts.push(`辨音 ${jpi.phonDone}/${jpi.phonTotal}`);
-      setSubText("jp_input", jpiParts.join(" · "));
+      setSubText("jp_grammar", `拼句 ${jpg.bDone}/${jpg.bTotal} · 助词 ${jpg.cDone}/${jpg.cTotal}`);
+
       const jpo = getJpOutputProgress();
-      setSubText("jp_output", `造句 ${jpo.filled}/${jpo.total} 句`);
+      setSubText("jp_output", `变形 ${jpo.roundsCompleted}/1 轮 · 造句 ${jpo.filled}/${jpo.total} 句`);
+
+      const jpl = getJpListenProgress();
+      const jplParts = [];
+      if (jpl.listenTotal > 0) jplParts.push(`${jpl.useQr ? "快反" : "对话"} ${jpl.listenDone}/${jpl.listenTotal}`);
+      jplParts.push(`辨音 ${jpl.phonDone}/${jpl.phonTotal}`);
+      setSubText("jp_listen", jplParts.join(" · "));
     }
     function updateChecklistUI(syncStreak = false) {
       let doneCount = 0;
@@ -214,8 +362,8 @@
         const card = taskCardByKey.get(key);
         if (card) card.classList.toggle("is-done", cb.checked);
       });
-      const total = dailyChecks.length || 9;
-      const pct = Math.round((doneCount / total) * 100);
+      const total = dailyChecks.length;
+      const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
       const fill = document.getElementById("progress-fill");
       const label = document.getElementById("progress-label");
       if (fill) fill.style.width = `${pct}%`;
@@ -224,7 +372,7 @@
       const nextTitle = document.getElementById("next-action-title");
       const nextDesc = document.getElementById("next-action-desc");
       const nextBtn = document.getElementById("next-action-btn");
-      const nextKey = NEXT_PRIORITY.find((k) => !doneMap[k]);
+      const nextKey = NEXT_PRIORITY.find((k) => dailyCheckByKey.has(k) && !doneMap[k]);
       if (nextTitle && nextDesc && nextBtn) {
         if (!nextKey) {
           nextTitle.textContent = `今日 ${total} 项核心打卡已全部完成`;
@@ -239,24 +387,9 @@
           nextTitle.textContent = meta.title;
           nextDesc.textContent = meta.desc;
           if (meta.tab) {
-            let ctaText = meta.cta;
-            let jumpSubtab = meta.subtab;
-            const jpg = nextKey === "jp_grammar" ? getJpGrammarProgress() : null;
-            if (
-              nextKey === "jp_grammar" &&
-              jpg &&
-              jpg.bTotal > 0 &&
-              jpg.bDone === jpg.bTotal &&
-              jpg.cTotal > 0 &&
-              jpg.cDone === jpg.cTotal &&
-              jpg.roundsCompleted < 1
-            ) {
-              jumpSubtab = "jp_output";
-              ctaText = "去变形 →";
-            }
-            nextBtn.textContent = ctaText;
+            nextBtn.textContent = meta.cta;
             nextBtn.dataset.jumpTab = meta.tab;
-            nextBtn.dataset.jumpSubtab = jumpSubtab;
+            nextBtn.dataset.jumpSubtab = meta.subtab;
             nextBtn.dataset.jumpTarget = meta.anchor || "";
             nextBtn.hidden = false;
           } else {
@@ -271,12 +404,12 @@
       const taskKeys = dailyChecks.map((cb) => cb.dataset.taskKey).filter(Boolean);
       if (taskKeys.length) {
         tasksCacheByDate.forEach((pastObj, dt) => {
-          if (dt !== RUN_DATE && taskKeys.every((tk) => Boolean(pastObj?.[tk]))) {
+          if (dt !== RUN_DATE && isPastDayAllDone(pastObj, taskKeys)) {
             dates.add(dt);
           }
         });
       }
-      if (doneCount === total) {
+      if (total > 0 && doneCount === total) {
         dates.add(RUN_DATE);
       } else {
         dates.delete(RUN_DATE);
@@ -299,17 +432,18 @@
         syncToCloud({
           action: "set_streak_date",
           date: RUN_DATE,
-          completed: doneCount === total,
+          completed: total > 0 && doneCount === total,
         });
       }
       const streakEl = document.getElementById("streak-count");
       if (streakEl) streakEl.textContent = `${streak} 天`;
       const streakHintEl = document.getElementById("streak-hint");
       if (streakHintEl) {
-        streakHintEl.textContent = doneCount === total
+        streakHintEl.textContent = total > 0 && doneCount === total
           ? "今日已达标 ✓"
-          : `今日还差 ${total - doneCount} 项达标`;
+          : `今日还差 ${Math.max(0, total - doneCount)} 项达标`;
       }
+      updateSubtabNextCtas(doneMap);
       renderTaskSubProgress();
     }
     function saveDailyTasks(dateStr, obj) {
@@ -346,7 +480,7 @@
     const savedTasks = loadJSON(checkKey, {});
     tasksCacheByDate.set(RUN_DATE, savedTasks);
     dailyChecks.forEach((cb) => {
-      cb.checked = Boolean(savedTasks[cb.dataset.taskKey]);
+      cb.checked = isTaskCheckedEffective(savedTasks, cb.dataset.taskKey);
       cb.addEventListener("change", () => {
         const key = cb.dataset.taskKey;
         const next = loadJSON(checkKey, {});
@@ -395,7 +529,7 @@
           if (kind === "tasks") {
             const obj = loadJSON(k, {});
             tasksCacheByDate.set(dt, obj);
-            if (taskKeys.length && taskKeys.every((tk) => Boolean(obj[tk])) && !dateSet.has(dt)) {
+            if (isPastDayAllDone(obj, taskKeys) && !dateSet.has(dt)) {
               dateSet.add(dt);
               datesChanged = true;
             }
@@ -949,9 +1083,15 @@
           interval_days: 1,
           passed_count: 0,
         });
-        markTaskCompleted("en_output");
+        enWritingSubmittedToday = true;
+        const eno = getEnOutputProgress();
+        maybeCompleteEnOutput(true);
         renderReviewQueue();
-        if (statusEl) statusEl.textContent = "已加入明日复习队列 ✓";
+        if (statusEl) {
+          statusEl.textContent = eno.allDone
+            ? "已加入明日复习队列并打卡 ✓"
+            : `已加入明日复习队列 ✓；完成本页剩余 ${eno.bTotal - eno.bDone} 道连词成句后自动打卡`;
+        }
       });
     }
 
@@ -1022,12 +1162,18 @@
         }
         const filled = drafts.filter(Boolean).length;
         if (jpList.length > 0 && drafts.every(Boolean)) {
-          markTaskCompleted("jp_output");
-          if (statusEl) statusEl.textContent = "已加入明日复习队列 ✓";
+          jpOutputSubmittedToday = true;
+          const jpo = getJpOutputProgress();
+          maybeCompleteJpOutput(true);
+          if (statusEl) {
+            statusEl.textContent = jpo.allDone
+              ? "已加入明日复习队列并打卡 ✓"
+              : "已加入明日复习队列 ✓；完成本页 1 轮变形反射后自动打卡「变形·造句」";
+          }
         } else {
           const firstEmpty = boxes.find((el, i) => !drafts[i] && el);
           if (statusEl) {
-            statusEl.textContent = `已保存 ${filled}/${jpList.length} 句到明日复习；写完剩余 ${jpList.length - filled} 句后自动打卡「中译日助词造句」`;
+            statusEl.textContent = `已保存 ${filled}/${jpList.length} 句到明日复习；写完剩余 ${jpList.length - filled} 句后自动打卡「变形·造句」`;
           }
           if (firstEmpty) firstEmpty.focus();
         }
