@@ -2000,7 +2000,7 @@ JP_ADJ_BANK: tuple[dict[str, str], ...] = (
 
 _JP_VOCAB_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
     "N5": [
-        # --- kanji_reading (8 items, 4 pure Week 1) ---
+        # --- kanji_reading (16 items, 12 pure Week 1) ---
         {
             "kind": "kanji_reading", "min_week": 1,
             "sentence_jp": "駅の近くで毎日昼ご飯を食べます。",
@@ -2027,11 +2027,75 @@ _JP_VOCAB_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
         },
         {
             "kind": "kanji_reading", "min_week": 1,
-            "sentence_jp": "今朝、学校の前で先生に会いました。",
+            "sentence_jp": "今朝、学校の前で友達に会いました。",
             "target_word": "学校",
             "options": ["がっこう", "がこう", "かっこ", "がっごう"],
             "answer_index": 0,
             "explanation_cn": "「学校」包含促音「っ」和长音「こう」，缺一拍都算错。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "午後は静かな図書館で本を読みます。",
+            "target_word": "図書館",
+            "options": ["としょかん", "とうしょかん", "としょがん", "どしょかん"],
+            "answer_index": 0,
+            "explanation_cn": "「図書館」读作「としょかん」，注意开头「と」是短音而非长音「とう」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "朝の電車はとても混んでいます。",
+            "target_word": "電車",
+            "options": ["でんしゃ", "てんしゃ", "でんさ", "でんじゃ"],
+            "answer_index": 0,
+            "explanation_cn": "「電車」首字浊音「でん」+ 拗音「しゃ」，读作「でんしゃ」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "壁の時計はもう九時です。",
+            "target_word": "時計",
+            "options": ["とけい", "じけい", "とげい", "とうけい"],
+            "answer_index": 0,
+            "explanation_cn": "「時計」是熟字训/特殊读法「とけい」，不能按字面读成「じけい」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "窓口で駅の切符を一枚買いました。",
+            "target_word": "切符",
+            "options": ["きっぷ", "きぷ", "ぎっぷ", "きりふ"],
+            "answer_index": 0,
+            "explanation_cn": "「切符」读作「きっぷ」，中间有促音「っ」和半浊音「ぷ」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "この近くに大きな病院があります。",
+            "target_word": "病院",
+            "options": ["びょういん", "びょいん", "びよういん", "ぴょういん"],
+            "answer_index": 0,
+            "explanation_cn": "「病院」（医院）是拗长音「びょういん」，切勿与「美容院」（びよういん）混淆。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "夜、部屋で好きな音楽を聴きます。",
+            "target_word": "音楽",
+            "options": ["おんがく", "おんかく", "おんらく", "おがく"],
+            "answer_index": 0,
+            "explanation_cn": "「音楽」中「楽」发生浊音化读作「がく」，整体为「おんがく」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "故郷の家族に短い手紙を書きました。",
+            "target_word": "手紙",
+            "options": ["てがみ", "てかみ", "しゅし", "てっがみ"],
+            "answer_index": 0,
+            "explanation_cn": "「手紙」（信）连浊读作「てがみ」，注意「紙」浊化为「がみ」。",
+        },
+        {
+            "kind": "kanji_reading", "min_week": 1,
+            "sentence_jp": "天気がいいので自転車で公園へ行きます。",
+            "target_word": "自転車",
+            "options": ["じてんしゃ", "じでんしゃ", "しでんしゃ", "じてんさ"],
+            "answer_index": 0,
+            "explanation_cn": "「自転車」只有开头「じ」浊音，后面「てん」是清音。",
         },
         {
             "kind": "kanji_reading", "min_week": 2,
@@ -2065,7 +2129,7 @@ _JP_VOCAB_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
             "answer_index": 0,
             "explanation_cn": "「旅行」是短音「りょ」+ 长音「こう」，切勿多加长音读成「りょうこう」。",
         },
-        # --- context_vocab (8 items, 4 pure Week 1) ---
+        # --- context_vocab (16 items, 12 pure Week 1) ---
         {
             "kind": "context_vocab", "min_week": 1,
             "sentence_jp": "かばんの中に（　）があります。",
@@ -2075,10 +2139,10 @@ _JP_VOCAB_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
         },
         {
             "kind": "context_vocab", "min_week": 1,
-            "sentence_jp": "毎朝、パンと一緒に（　）を飲みます。",
-            "options": ["ぎゅうにゅう", "ざっし", "とけい", "えんぴつ"],
+            "sentence_jp": "食堂で熱い（　）を飲みます。",
+            "options": ["こうちゃ", "ざっし", "とけい", "えんぴつ"],
             "answer_index": 0,
-            "explanation_cn": "配合动词「飲みます」（喝）的只有「ぎゅうにゅう」（牛奶）。",
+            "explanation_cn": "配合动词「飲みます」（喝）且能用「熱い」形容的只有「こうちゃ」（红茶）。",
         },
         {
             "kind": "context_vocab", "min_week": 1,
@@ -2093,6 +2157,62 @@ _JP_VOCAB_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
             "options": ["たんじょうび", "しんぶん", "くつ", "みせ"],
             "answer_index": 0,
             "explanation_cn": "「たんじょうびのプレゼント」意为“生日礼物”。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "日曜日に友達と駅前の（　）へ行きます。",
+            "options": ["えいがかん", "おんがく", "でんわ", "あさごはん"],
+            "answer_index": 0,
+            "explanation_cn": "表示目的地场所并搭配「へ行きます」，应选「えいがかん」（电影院）。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "今日はとてもいい（　）ですね。",
+            "options": ["てんき", "かばん", "きっぷ", "つくえ"],
+            "answer_index": 0,
+            "explanation_cn": "常见寒暄「いい天気ですね」意为“今天天气真好啊”。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "（　）は家でゆっくり休みたいです。",
+            "options": ["しゅうまつ", "めがね", "おちゃ", "にわ"],
+            "answer_index": 0,
+            "explanation_cn": "表示休息的时间段应选「しゅうまつ」（周末）。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "十二時から一時まで（　）です。",
+            "options": ["ひるやすみ", "いす", "しゃしん", "くすり"],
+            "answer_index": 0,
+            "explanation_cn": "中午十二点到一点是「ひるやすみ」（午休时间）。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "駅で（　）を買ってから電車に乗ります。",
+            "options": ["きっぷ", "へや", "はな", "まど"],
+            "answer_index": 0,
+            "explanation_cn": "坐电车前在车站购买的是「きっぷ」（车票）。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "（　）で日本語の辞書を借ります。",
+            "options": ["としょかん", "えき", "こうえん", "だいどころ"],
+            "answer_index": 0,
+            "explanation_cn": "借词典/借书的场所是「としょかん」（图书馆）。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "夜、寮から両親に（　）をかけます。",
+            "options": ["でんわ", "かさ", "パン", "うた"],
+            "answer_index": 0,
+            "explanation_cn": "固定搭配「電話をかけます」意为“打电话”。",
+        },
+        {
+            "kind": "context_vocab", "min_week": 1,
+            "sentence_jp": "毎朝七時に（　）を食べます。",
+            "options": ["あさごはん", "とけい", "じてんしゃ", "てがみ"],
+            "answer_index": 0,
+            "explanation_cn": "早上七点吃的是「あさごはん」（早饭）。",
         },
         {
             "kind": "context_vocab", "min_week": 2,

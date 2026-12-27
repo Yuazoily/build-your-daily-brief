@@ -51,6 +51,7 @@ def fallback_study_pack(
     recent_jp_vocab_history: Sequence[str] | None = None,
     recent_jp_reading_history: Sequence[str] | None = None,
     recent_jp_qr_history: Sequence[str] | None = None,
+    jp_cooldown_words: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     week = min(4, max(1, int(japanese_week or 1)))
     en_idx = _pick_index(run_date, len(_ENGLISH_FALLBACK_BANK))
@@ -193,6 +194,7 @@ def fallback_study_pack(
         f"{run_date}-fb-vocab",
         stage=stage,
         recent_vocab_history=recent_jp_vocab_history,
+        jp_cooldown_words=jp_cooldown_words,
     )
     jp["jp_reading"] = _normalize_jp_reading(
         None,
@@ -522,6 +524,7 @@ def generate_daily_study_pack(
         recent_jp_vocab_history=recent_jp_vocab_history,
         recent_jp_reading_history=recent_jp_reading_history,
         recent_jp_qr_history=recent_jp_qr_history,
+        jp_cooldown_words=jp_cooldown_words,
     )
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
@@ -638,6 +641,7 @@ def generate_daily_study_pack(
         japanese_week=week,
         recent_vocab_history=recent_jp_vocab_history,
         recent_reading_history=recent_jp_reading_history,
+        jp_cooldown_words=jp_cooldown_words,
     )
 
     with ThreadPoolExecutor(max_workers=6 if need_listening_quiz else 5) as executor:
@@ -852,6 +856,21 @@ def generate_daily_study_pack(
         f"{run_date}-jp-vocab",
         stage=stage,
         recent_vocab_history=recent_jp_vocab_history,
+        jp_cooldown_words=jp_cooldown_words,
+        repair_fn=(
+            (
+                lambda rp: _facade_attr("_invoke_gemini", _invoke_gemini)(
+                    config,
+                    api_key,
+                    rp,
+                    temperature=0.45,
+                    thinking_level="low",
+                    timeout_seconds=20,
+                )
+            )
+            if isinstance(jp_vr_obj.get("jp_vocab"), list)
+            else None
+        ),
     )
     jp_part["jp_reading"] = _normalize_jp_reading(
         jp_vr_obj.get("jp_reading"),

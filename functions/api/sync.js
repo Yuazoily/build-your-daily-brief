@@ -65,6 +65,7 @@ const SCHEMA_STATEMENTS = [
     scenario_text TEXT NOT NULL DEFAULT '',
     card_type TEXT,
     sub_kind TEXT,
+    reference_kana TEXT,
     fsrs_stability REAL NOT NULL DEFAULT 0,
     fsrs_difficulty REAL NOT NULL DEFAULT 0,
     fsrs_reps INTEGER NOT NULL DEFAULT 0,
@@ -90,6 +91,7 @@ const REVIEW_CARD_MIGRATIONS = [
   { col: "last_review_date", sql: "ALTER TABLE review_cards ADD COLUMN last_review_date TEXT NOT NULL DEFAULT ''" },
   { col: "card_type", sql: "ALTER TABLE review_cards ADD COLUMN card_type TEXT" },
   { col: "sub_kind", sql: "ALTER TABLE review_cards ADD COLUMN sub_kind TEXT" },
+  { col: "reference_kana", sql: "ALTER TABLE review_cards ADD COLUMN reference_kana TEXT" },
 ];
 
 // Ephemeral per-day practice rows safe to prune after retention window; never includes tasks, en_metrics, jp_metrics, or news_state.
@@ -291,6 +293,7 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
   const cardType = rawCardType === "atomic" || rawCardType === "writing" ? rawCardType : null;
   const rawSubKind = String(card?.sub_kind || "").trim().slice(0, 32);
   const subKind = rawSubKind || null;
+  const referenceKana = String(card?.reference_kana || "").trim().slice(0, 1500) || null;
   const rawStab = Number(card?.fsrs_stability ?? 0);
   const fsrsStability = Number.isFinite(rawStab) && rawStab > 0 ? Math.min(3650, Math.round(rawStab * 100) / 100) : 0;
   const rawDiff = Number(card?.fsrs_difficulty ?? 0);
@@ -310,9 +313,9 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
         user_id, id, kind, source_date, prompt, reference, hint_note,
         user_draft, completed_date, next_review_date, interval_days,
         passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-        card_type, sub_kind,
+        card_type, sub_kind, reference_kana,
         fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       USER_ID,
@@ -334,6 +337,7 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
       scenarioText,
       cardType,
       subKind,
+      referenceKana,
       fsrsStability,
       fsrsDifficulty,
       fsrsReps,
@@ -354,7 +358,7 @@ async function upsertReviewCard(db, card, nowIso) {
       `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
               completed_date, next_review_date, interval_days, passed_count, archived,
               japanese_week, japanese_level, writing_mode, scenario_text,
-              card_type, sub_kind,
+              card_type, sub_kind, reference_kana,
               fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
        FROM review_cards
        WHERE user_id = ? AND id = ?`
@@ -417,6 +421,7 @@ function formatReviewCardRow(row) {
   if (row.scenario_text) out.scenario_text = String(row.scenario_text);
   if (row.card_type === "atomic" || row.card_type === "writing") out.card_type = String(row.card_type);
   if (row.sub_kind) out.sub_kind = String(row.sub_kind);
+  if (row.reference_kana) out.reference_kana = String(row.reference_kana);
   return out;
 }
 
@@ -514,7 +519,7 @@ export async function onRequestGet(context) {
             `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                     completed_date, next_review_date, interval_days, passed_count, archived,
                     japanese_week, japanese_level, writing_mode, scenario_text,
-                    card_type, sub_kind,
+                    card_type, sub_kind, reference_kana,
                     fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
              FROM review_cards
              WHERE user_id = ?
@@ -562,7 +567,7 @@ export async function onRequestGet(context) {
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
                   japanese_week, japanese_level, writing_mode, scenario_text,
-                  card_type, sub_kind,
+                  card_type, sub_kind, reference_kana,
                   fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 0
@@ -575,7 +580,7 @@ export async function onRequestGet(context) {
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
                   japanese_week, japanese_level, writing_mode, scenario_text,
-                  card_type, sub_kind,
+                  card_type, sub_kind, reference_kana,
                   fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 1

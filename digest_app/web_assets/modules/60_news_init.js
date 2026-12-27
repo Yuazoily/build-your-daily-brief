@@ -341,6 +341,7 @@
     applyNewsReadState();
 
     initialHydrating = false;
+    reconcileCompletedTasks();
     renderToeflProfileCard();
     renderTaskSubProgress();
     activate(location.hash.slice(1) || "today");

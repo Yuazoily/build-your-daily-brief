@@ -574,6 +574,7 @@
 
         updateChecklistUI(false);
         renderReviewQueue();
+        if (typeof reconcileCompletedTasks === "function") reconcileCompletedTasks();
 
         // Push local-only progress to D1 on first migration or reconnect
         if (localOnlyDates.length || localOnlyCards.length || Object.keys(localOnlyTasks).length) {

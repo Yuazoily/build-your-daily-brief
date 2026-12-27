@@ -1405,10 +1405,17 @@
           const idx = String(btn.dataset.repeatRec || "");
           const active = repeatRecorders.get(idx);
           if (active) {
+            const hadTimer = repeatTimerIds.has(idx);
+            const timerWrap = document.querySelector(`[data-repeat-timer="${idx}"]`);
+            const wasTimerVisible = Boolean(timerWrap && !timerWrap.hidden);
+            stopRepeatCountdown(idx);
+            if (hadTimer || wasTimerVisible) {
+              const secEl = document.querySelector(`[data-repeat-sec="${idx}"]`);
+              if (secEl) secEl.textContent = "已提前结束录音";
+            }
             if (active.pending) {
-              active.cancelled = true;
-            } else {
-              try { active.recorder.stop(); } catch (_) {}
+              btn.textContent = "录音回听";
+              btn.classList.remove("is-repeating");
             }
             return;
           }

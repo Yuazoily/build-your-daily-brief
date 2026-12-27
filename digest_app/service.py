@@ -440,7 +440,7 @@ def _build_site(
     recent_packs_30d = storage.recent_study_packs(run_date, days=30)
     recent_jp_history = extract_recent_jp_history(recent_packs_30d[:14])
     recent_phonetics_history = extract_recent_jp_phonetics_history(recent_packs_30d[:14])
-    recent_jp_vocab_history = extract_recent_jp_vocab_history(recent_packs_30d[:14])
+    recent_jp_vocab_history = extract_recent_jp_vocab_history(recent_packs_30d)
     recent_jp_reading_history = extract_recent_jp_reading_history(recent_packs_30d[:14])
     recent_jp_qr_history = extract_recent_jp_qr_history(recent_packs_30d[:14])
     jp_cooldown_words = extract_jp_cooldown_words(recent_packs_30d, top_k=18)

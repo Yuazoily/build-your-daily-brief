@@ -1607,6 +1607,8 @@ class StudyEnglishTests(unittest.TestCase):
             for seg in drill["segments"]
         )
         self.assertGreaterEqual(drill["total_blanks"], 1)
+        self.assertEqual(drill["title_cn"], "Complete the Words（补全单词）")
+        self.assertNotIn("2026 新制", drill["title_cn"])
         self.assertIn("read-only", reconstructed)
         self.assertIn("Students'", reconstructed)
 

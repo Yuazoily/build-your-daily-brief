@@ -395,7 +395,7 @@ def build_word_completion_drill(
     _flush_text()
 
     return {
-        "title_cn": "2026 新制 · Complete the Words（补全单词）",
+        "title_cn": "Complete the Words（补全单词）",
         "instruction_cn": f"保留首句语境线索，从第二句起按隔词规则补全下文 {blank_counter} 处单词后半部分。",
         "segments": segments,
         "total_blanks": blank_counter,

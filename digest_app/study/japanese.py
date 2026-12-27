@@ -455,23 +455,33 @@ def _sanitize_jp_ruby_segments(raw_segments: Any, plain_text: str) -> list[dict[
 
 def extract_recent_jp_vocab_history(
     recent_packs: Sequence[dict[str, Any]] | None,
-    limit: int = 60,
+    limit: int = 120,
 ) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
+
+    def _add_key(raw: Any) -> bool:
+        key = _normalize_jp_shinjitai(str(raw or "").strip())
+        if not key or key in seen:
+            return False
+        seen.add(key)
+        out.append(key)
+        return len(out) >= limit
+
     for pack in recent_packs or ():
         if not isinstance(pack, dict):
             continue
         for item in pack.get("jp_vocab") or ():
             if not isinstance(item, dict):
                 continue
-            key = str(item.get("target_word") or item.get("sentence_jp") or "").strip()
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            out.append(key)
-            if len(out) >= limit:
+            if _add_key(item.get("target_word") or item.get("sentence_jp")):
                 return out
+        for item in pack.get("jp_phonetics") or ():
+            if not isinstance(item, dict):
+                continue
+            for field in ("target_word", "distractor_word", "word", "kanji", "target"):
+                if item.get(field) and _add_key(item.get(field)):
+                    return out
     return out
 
 
@@ -1095,6 +1105,36 @@ def _normalize_jp_quick_response(
     return shuffle_mcq_batch_balanced(accepted[:3], seed=f"{seed}-jp-qr")
 
 
+def _build_jp_vocab_repair_prompt(
+    missing_kr: int,
+    missing_cv: int,
+    stage: dict[str, Any],
+    avoid_targets: Sequence[str],
+) -> str:
+    requested: list[str] = []
+    if missing_kr > 0:
+        requested.append(
+            f"- {missing_kr} item(s) with kind='kanji_reading': "
+            "{kind, sentence_jp (NO <ruby> tags!), target_word (verbatim kanji word inside sentence_jp), "
+            "options (4 unique pure hiragana strings testing authentic JLPT traps), answer_index (0-3), explanation_cn}."
+        )
+    if missing_cv > 0:
+        requested.append(
+            f"- {missing_cv} item(s) with kind='context_vocab': "
+            "{kind, sentence_jp (containing exact '（　）' blank), options (4 distinct Japanese words), "
+            "answer_index (0-3), explanation_cn}."
+        )
+    avoid_txt = "、".join(str(x).strip() for x in avoid_targets[:120] if str(x).strip())
+    return (
+        f"You are repairing ONLY missing/blocked JLPT jp_vocab slots for {stage['label']} ({stage['stage_key']}).\n"
+        f"Grammar/Vocab Scope: {stage['prompt_rule']}\n"
+        "Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週, 決定) — NEVER Simplified Chinese characters.\n"
+        + (f"AVOID repeating any of these blocked/already-selected vocab targets: {avoid_txt}\n" if avoid_txt else "")
+        + 'Return a SINGLE JSON object {"jp_vocab": [...]} containing EXACTLY these replacement item(s):\n'
+        + "\n".join(requested)
+    )
+
+
 def _normalize_jp_vocab(
     raw_vocab: Any,
     fallback_pool: Sequence[dict[str, Any]],
@@ -1102,8 +1142,14 @@ def _normalize_jp_vocab(
     *,
     stage: dict[str, Any],
     recent_vocab_history: Sequence[str] | None = None,
+    jp_cooldown_words: Sequence[str] | None = None,
+    repair_fn: Callable[[str], Any] | None = None,
 ) -> list[dict[str, Any]]:
-    blocked = {str(x).strip() for x in (recent_vocab_history or ()) if str(x).strip()}
+    blocked = {
+        _normalize_jp_shinjitai(str(x).strip())
+        for x in (*(recent_vocab_history or ()), *(jp_cooldown_words or ()))
+        if str(x).strip()
+    }
     kr_items: list[dict[str, Any]] = []
     cv_items: list[dict[str, Any]] = []
     seen_keys: set[str] = set()
@@ -1143,7 +1189,9 @@ def _normalize_jp_vocab(
             sent = norm_sent
             target = ""
             dedupe_key = sent
-        if dedupe_key in seen_keys or (check_blocked and dedupe_key in blocked):
+        if dedupe_key in seen_keys:
+            return None
+        if check_blocked and (dedupe_key in blocked or (kind == "context_vocab" and opts[ans_idx] in blocked)):
             return None
         return {
             "kind": kind,
@@ -1154,8 +1202,10 @@ def _normalize_jp_vocab(
             "explanation_cn": str(entry.get("explanation_cn", "")).strip(),
         }
 
-    if isinstance(raw_vocab, list):
-        for entry in raw_vocab:
+    def _consume(entries: Any) -> None:
+        if not isinstance(entries, list):
+            return
+        for entry in entries:
             item = _clean(entry, check_blocked=True)
             if item is None:
                 continue
@@ -1166,6 +1216,24 @@ def _normalize_jp_vocab(
             elif item["kind"] == "context_vocab" and len(cv_items) < 2:
                 seen_keys.add(key)
                 cv_items.append(item)
+
+    _consume(raw_vocab)
+
+    if (len(kr_items) < 2 or len(cv_items) < 2) and repair_fn is not None:
+        missing_kr = max(0, 2 - len(kr_items))
+        missing_cv = max(0, 2 - len(cv_items))
+        avoid_targets = sorted(blocked | seen_keys)
+        repair_prompt = _build_jp_vocab_repair_prompt(missing_kr, missing_cv, stage, avoid_targets)
+        try:
+            rep_resp = repair_fn(repair_prompt)
+            repaired_raw = rep_resp[0] if isinstance(rep_resp, tuple) and rep_resp else rep_resp
+        except Exception as exc:
+            LOGGER.warning("Targeted jp_vocab repair failed for %s: %s", seed, exc)
+            repaired_raw = None
+        if isinstance(repaired_raw, dict):
+            _consume(repaired_raw.get("jp_vocab"))
+        elif isinstance(repaired_raw, list):
+            _consume(repaired_raw)
 
     tier_pool = list(fallback_pool or _JP_VOCAB_FALLBACK_BY_TIER["N5"])
     if stage["tier"] == "N5":
@@ -1628,7 +1696,11 @@ def _build_jp_repair_prompt(
         g_txt = " / ".join(f"{g['pattern']}（{g['hint']}）" for g in grammar_matrix["jp_translation"])
         requested_parts.append(
             f'- "jp_translation": array of EXACTLY {n} new item(s) using [{g_txt}] with schema '
-            "{{cn_prompt, hints (3 vocab hints with kana), polite_jp, polite_kana, casual_jp, particle_breakdown_cn}}."
+            "{{cn_prompt, hints (3 vocab hints with kana), polite_jp, polite_kana, casual_jp, particle_breakdown_cn}}. "
+            "In polite_jp and casual_jp, naturally use standard Japanese Shinjitai kanji for everyday words "
+            "(e.g. 私, 毎日, 使う, 行く, 食べる, 見る, 時間) rather than writing common kanji words in hiragana; "
+            "keep particles, auxiliary verbs, and kana-preferred expressions (e.g. ありがとう, ください, とても) in natural kana, "
+            "and keep polite_kana as the full hiragana reading field."
         )
     if missing_counts.get("jp_builder", 0) > 0:
         n = missing_counts["jp_builder"]
@@ -2424,7 +2496,12 @@ def _build_japanese_prompt(
         f"{listening_item_spec}"
         "2. jp_phonetics: array of 3 TRUE minimal-pair listening quizzes focusing strictly on 长音 (long vowel) or 促音 (small tsu) [{pair_type ('长音' or '促音'), target_word, target_kana, target_meaning, distractor_word, distractor_kana, distractor_meaning, sample_sentence, sample_cn, tip_cn}]. target_kana and distractor_kana MUST be a genuine minimal pair differing ONLY by vowel length or っ (e.g., おばあさん vs おばさん, きって vs きて).\n"
         f"{phon_avoid_block}"
-        "3. jp_translation: array of 2 practical Chinese-to-Japanese drills strictly matching the Active Weekly Curriculum [{cn_prompt, hints (3 vocab hints with kana), polite_jp, polite_kana, casual_jp, particle_breakdown_cn}]. The 2 items MUST use DIFFERENT main verbs, scenarios, and grammar patterns from each other.\n"
+        "3. jp_translation: array of 2 practical Chinese-to-Japanese drills strictly matching the Active Weekly Curriculum [{cn_prompt, hints (3 vocab hints with kana), polite_jp, polite_kana, casual_jp, particle_breakdown_cn}]. "
+        "The 2 items MUST use DIFFERENT main verbs, scenarios, and grammar patterns from each other. "
+        "In polite_jp and casual_jp, naturally use standard Japanese Shinjitai kanji for everyday words "
+        "(e.g. 私, 毎日, 使う, 行く, 食べる, 見る, 時間) rather than writing common kanji words in hiragana; "
+        "keep particles, auxiliary verbs, and kana-preferred expressions (e.g. ありがとう, ください, とても) in natural kana, "
+        "and keep polite_kana as the full hiragana reading field.\n"
         f"{avoid_block}"
         "4. jp_builder: array of 3 authentic JLPT 文の組み立て (___ ___ ★ ___) drills strictly matching the Active Weekly Curriculum and distinct from each other "
         "[{cn_prompt (hidden pre-answer; revealed post-answer only), prefix_jp (fixed opening before blank 1, may be ''), "
@@ -2444,11 +2521,22 @@ def _build_japanese_vr_prompt(
     japanese_week: int = 1,
     recent_vocab_history: Sequence[str] | None = None,
     recent_reading_history: Sequence[str] | None = None,
+    jp_cooldown_words: Sequence[str] | None = None,
 ) -> str:
     stage = resolve_jp_stage(japanese_level, japanese_week)
     reading_mode = select_jp_reading_mode(run_date)
     lo, hi = stage["reading_char_range"]
-    vocab_avoid = "、".join(str(x).strip() for x in (recent_vocab_history or ())[:40] if str(x).strip())
+    merged_vocab_avoid: list[str] = []
+    seen_avoid: set[str] = set()
+    for raw_term in (*(recent_vocab_history or ()), *(jp_cooldown_words or ())):
+        norm_term = _normalize_jp_shinjitai(str(raw_term or "").strip())
+        if not norm_term or norm_term in seen_avoid:
+            continue
+        seen_avoid.add(norm_term)
+        merged_vocab_avoid.append(norm_term)
+        if len(merged_vocab_avoid) >= 60:
+            break
+    vocab_avoid = "、".join(merged_vocab_avoid)
     read_avoid = "；".join(str(x).strip() for x in (recent_reading_history or ())[:14] if str(x).strip())
     info_rule = (
         "info_rows: array of 3-5 structured poster/schedule/notice rows [{label, value, segments: [{text, ruby}]}] (ruby ONLY on kanji segments; concatenation MUST equal value)."

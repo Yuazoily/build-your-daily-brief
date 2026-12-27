@@ -188,7 +188,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-            card_type, sub_kind,
+            card_type, sub_kind, reference_kana,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           ] = bindings;
@@ -196,7 +196,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-            card_type, sub_kind,
+            card_type, sub_kind, reference_kana,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           };
@@ -1142,6 +1142,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
                 { name: "scenario_text" },
                 { name: "card_type" },
                 { name: "sub_kind" },
+                { name: "reference_kana" },
                 { name: "fsrs_stability" },
                 { name: "fsrs_difficulty" },
                 { name: "fsrs_reps" },
@@ -1209,7 +1210,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
     request: new Request("https://example.test/api/sync?date=2026-12-24"),
   });
   assert.equal(fbResp.status, 200);
-  assert.equal(fallbackAlterCalls, 11);
+  assert.equal(fallbackAlterCalls, 12);
 
   // 3) pruneOldEphemeralProgress removes >45d ephemeral rows and keeps tasks/metrics/news_state/recent rows
   const pruneMap = new Map([
@@ -1932,8 +1933,8 @@ test("D1 incremental migration adds only the 5 missing FSRS columns outside db.b
     request: new Request("https://example.test/api/sync?date=2026-12-25"),
   });
   assert.equal(resp.status, 200);
-  assert.equal(migDb && alterSqls.length, 7);
-  for (const col of ["card_type", "sub_kind", "fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
+  assert.equal(migDb && alterSqls.length, 8);
+  for (const col of ["card_type", "sub_kind", "reference_kana", "fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
     assert.ok(alterSqls.some((sql) => sql.includes(col)), `Expected ALTER for ${col}`);
   }
 });
@@ -2054,4 +2055,49 @@ test("en_metrics weak-item caps retain up to 50 unique entries across wrong_tags
   assert.equal(merged.cw.wrong_words.length, 50);
   assert.equal(merged.speaking.red_words.length, 50);
   assert.equal(merged.cw.wrong_words[49], "word54");
+});
+
+test("reference_kana survives /api/sync round-trip and legacy cards omit it cleanly", async () => {
+  const db = createMockDb();
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "bulk_import",
+        history: [
+          {
+            id: "jp_kana_roundtrip_1",
+            kind: "jp",
+            card_type: "writing",
+            sub_kind: "jp_translation",
+            prompt: "我每天坐电车去学校。",
+            reference: "毎日電車で学校へ行きます。",
+            reference_kana: "まいにちでんしゃでがっこうへいきます。",
+            completed_date: "2026-12-27",
+            next_review_date: "2026-12-28",
+          },
+          {
+            id: "jp_legacy_no_kana",
+            kind: "jp",
+            prompt: "旧版日语卡片",
+            reference: "駅へ行きます。（えきへいきます。）",
+            completed_date: "2026-12-20",
+            next_review_date: "2026-12-27",
+          },
+        ],
+      }),
+    }),
+  });
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-27"),
+  });
+  const body = await getResp.json();
+  const withKana = body.history.find((c) => c.id === "jp_kana_roundtrip_1");
+  const withoutKana = body.history.find((c) => c.id === "jp_legacy_no_kana");
+  assert.equal(withKana.reference, "毎日電車で学校へ行きます。");
+  assert.equal(withKana.reference_kana, "まいにちでんしゃでがっこうへいきます。");
+  assert.equal(Object.hasOwn(withoutKana, "reference_kana"), false);
 });

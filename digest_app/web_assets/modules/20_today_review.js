@@ -312,7 +312,7 @@
       const roundsCompleted = Number(drillSaved.rounds_completed || 0);
       const hasDrill = Boolean(document.getElementById("jp-conjugation-drill"));
       const submitted = isJpSentencesSubmittedToday();
-      const allDone = (!hasDrill || roundsCompleted >= 1) && (total === 0 || submitted);
+      const allDone = (hasDrill || total > 0) && (!hasDrill || roundsCompleted >= 1) && (total === 0 || submitted);
       return { filled, total, roundsCompleted, hasDrill, submitted, allDone };
     }
 
@@ -345,6 +345,30 @@
       if (getJpOutputProgress().allDone) {
         markTaskCompleted("jp_output");
       }
+    }
+
+    function reconcileCompletedTasks() {
+      const currentTasks = loadJSON(checkKey, {});
+      const checks = [
+        ["en_reading", getEnReadingProgress],
+        ["en_listen", getEnListenProgress],
+        ["en_output", getEnOutputProgress],
+        ["jp_read", getJpReadProgress],
+        ["jp_grammar", getJpGrammarProgress],
+        ["jp_output", getJpOutputProgress],
+        ["jp_listen", getJpListenProgress],
+      ];
+      let reconciled = 0;
+      checks.forEach(([key, getProgress]) => {
+        if (!dailyCheckByKey.has(key)) return;
+        if (isTaskCheckedEffective(currentTasks, key)) return;
+        if (Number(currentTasks?._reset_at?.[key] || 0) > 0) return;
+        if (Boolean(getProgress()?.allDone)) {
+          markTaskCompleted(key);
+          reconciled += 1;
+        }
+      });
+      return reconciled;
     }
 
     function updateSubtabNextCtas(doneMap) {
@@ -841,6 +865,53 @@
       return mergedList;
     }
 
+    function splitJpReferenceKana(referenceText, explicitKana = "") {
+      const rawRef = String(referenceText || "").trim();
+      const rawKana = String(explicitKana || "").trim();
+      if (rawKana) {
+        return { jp: rawRef, kana: rawKana };
+      }
+      const m = rawRef.match(/^(.*?)[（(]([\u3040-\u30ff\u3000\s、。！？ー・]+)[）)]\s*$/);
+      if (m && m[1].trim() && m[2].trim()) {
+        return { jp: m[1].trim(), kana: m[2].trim() };
+      }
+      return { jp: rawRef, kana: "" };
+    }
+
+    function appendReviewReference(container, item) {
+      const refP = document.createElement("p");
+      refP.className = "ref-text";
+      if (item.kind === "jp") {
+        refP.lang = "ja";
+        const { jp, kana } = splitJpReferenceKana(item.reference, item.reference_kana);
+        refP.textContent = jp;
+        container.appendChild(refP);
+        if (kana) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "tool-toggle review-kana-toggle";
+          toggleBtn.setAttribute("aria-expanded", "false");
+          toggleBtn.textContent = "显示假名读音";
+          const kanaP = document.createElement("p");
+          kanaP.className = "muted-note review-kana-text";
+          kanaP.lang = "ja";
+          kanaP.hidden = true;
+          kanaP.textContent = kana;
+          toggleBtn.addEventListener("click", () => {
+            const show = kanaP.hidden;
+            kanaP.hidden = !show;
+            toggleBtn.setAttribute("aria-expanded", show ? "true" : "false");
+            toggleBtn.textContent = show ? "隐藏假名读音" : "显示假名读音";
+          });
+          container.appendChild(toggleBtn);
+          container.appendChild(kanaP);
+        }
+        return;
+      }
+      refP.textContent = item.reference || "";
+      container.appendChild(refP);
+    }
+
     function renderReviewQueue() {
       const listEl = document.getElementById("review-queue-list");
       const emptyEl = document.getElementById("review-empty-state");
@@ -1049,11 +1120,7 @@
             const answerBox = document.createElement("div");
             answerBox.className = "atomic-answer-box";
             answerBox.hidden = true;
-            const refP = document.createElement("p");
-            refP.className = "ref-text";
-            if (item.kind === "jp") refP.lang = "ja";
-            refP.textContent = item.reference || "";
-            answerBox.appendChild(refP);
+            appendReviewReference(answerBox, item);
             if (item.hint_note) {
               const noteP = document.createElement("p");
               noteP.className = "muted-note";
@@ -1108,12 +1175,8 @@
           details.className = "reveal-box";
           const summary = document.createElement("summary");
           summary.textContent = "核对参考答案与当时草稿";
-          const refP = document.createElement("p");
-          refP.className = "ref-text";
-          if (item.kind === "jp") refP.lang = "ja";
-          refP.textContent = item.reference || "";
           details.appendChild(summary);
-          details.appendChild(refP);
+          appendReviewReference(details, item);
           if (item.hint_note) {
             const noteP = document.createElement("p");
             noteP.className = "muted-note";
@@ -1372,7 +1435,8 @@
             sub_kind: "jp_translation",
             source_date: RUN_DATE,
             prompt: item.cn_prompt || "",
-            reference: `${item.polite_jp || ""}${item.polite_kana ? "（" + item.polite_kana + "）" : ""}`,
+            reference: String(item.polite_jp || "").trim(),
+            reference_kana: String(item.polite_kana || "").trim(),
             hint_note: item.particle_breakdown_cn || "",
             user_draft: drafts[i],
             japanese_week: JAPANESE_WEEK,

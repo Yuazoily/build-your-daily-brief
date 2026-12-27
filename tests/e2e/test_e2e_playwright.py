@@ -1050,3 +1050,146 @@ class PlaywrightE2ETests(unittest.TestCase):
                 btn_text == "已复制 config.json 片段 ✓" or '"japanese_level": "N5-starter"' in btn_text,
                 f"Unexpected copy button state: {btn_text}",
             )
+
+    def test_reconcile_tasks_jp_collapsible_kana_and_repeat_early_stop(self) -> None:
+        with self._open_page(width=1440, height=900) as page:
+            # 1) Seed completed jp_builder & jp_cloze in localStorage while jp_grammar is unchecked
+            page.evaluate(
+                """(demoDate) => {
+                    const bMap = {};
+                    document.querySelectorAll('[data-builder-card]').forEach((card) => {
+                        const idx = card.dataset.builderCard;
+                        const target = JSON.parse(card.dataset.targetChunks || '[]');
+                        const poolBtns = Array.from(document.querySelectorAll(`[data-builder-pool="${idx}"] .builder-chip`));
+                        const used = new Set();
+                        bMap[idx] = target.map((chunk) => {
+                            const hit = poolBtns.find((b) => {
+                                const bIdx = Number(b.dataset.chipIdx);
+                                const lbl = (b.querySelector('span:last-child')?.textContent || b.textContent || '').trim();
+                                return !used.has(bIdx) && lbl === chunk;
+                            });
+                            if (!hit) return 0;
+                            const bIdx = Number(hit.dataset.chipIdx);
+                            used.add(bIdx);
+                            return bIdx;
+                        });
+                    });
+                    const cMap = {};
+                    document.querySelectorAll('.cloze-pill').forEach((pill) => {
+                        const key = `${pill.dataset.clozeCardIdx}-${pill.dataset.clozeSlot}`;
+                        if (pill.dataset.clozeOpt === pill.dataset.clozeAns) {
+                            cMap[key] = pill.dataset.clozeOpt;
+                        }
+                    });
+                    localStorage.setItem(`db_jp_builder_${demoDate}`, JSON.stringify(bMap));
+                    localStorage.setItem(`db_jp_cloze_${demoDate}`, JSON.stringify(cMap));
+                    localStorage.setItem(`db_tasks_${demoDate}`, JSON.stringify({ jp_grammar: false }));
+                }""",
+                DEMO_DATE,
+            )
+            page.reload(wait_until="networkidle")
+            jp_grammar_cb = page.locator('#panel-today .daily-check[data-task-key="jp_grammar"]')
+            self.assertTrue(jp_grammar_cb.is_checked(), "Expected jp_grammar to auto-reconcile when 100% done")
+
+            # Explicitly uncheck jp_grammar (writes _reset_at.jp_grammar > 0) and reload -> must stay unchecked
+            jp_grammar_cb.uncheck()
+            self.assertFalse(jp_grammar_cb.is_checked())
+            page.reload(wait_until="networkidle")
+            jp_grammar_cb = page.locator('#panel-today .daily-check[data-task-key="jp_grammar"]')
+            self.assertFalse(jp_grammar_cb.is_checked(), "Expected explicit uncheck (_reset_at) to prevent auto-reconcile")
+
+            # 2) Legacy JP review card splits inline kana into collapsed toggle; new JP card stores clean polite_jp
+            page.evaluate(
+                """(demoDate) => {
+                    localStorage.setItem('db_study_history_v1', JSON.stringify([
+                        {
+                            id: 'jp_legacy_inline_kana',
+                            kind: 'jp',
+                            card_type: 'writing',
+                            sub_kind: 'jp_translation',
+                            prompt: '我每天坐电车去学校。',
+                            reference: '私は毎日電車で学校へ行きます。（わたしはまいにちでんしゃでがっこうへいきます。）',
+                            completed_date: '2026-12-20',
+                            next_review_date: demoDate,
+                            fsrs_reps: 1,
+                            fsrs_stability: 2,
+                            archived: false,
+                        }
+                    ]));
+                }""",
+                DEMO_DATE,
+            )
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-button[data-tab="review"]').click()
+            legacy_card = page.locator('.review-card[data-review-id="jp_legacy_inline_kana"]')
+            legacy_card.locator("details.reveal-box summary").click()
+            self.assertEqual(
+                legacy_card.locator(".ref-text").inner_text().strip(),
+                "私は毎日電車で学校へ行きます。",
+            )
+            kana_text = legacy_card.locator(".review-kana-text")
+            kana_btn = legacy_card.locator(".review-kana-toggle")
+            self.assertTrue(kana_text.is_hidden())
+            self.assertEqual(kana_btn.inner_text().strip(), "显示假名读音")
+            kana_btn.click()
+            self.assertTrue(kana_text.is_visible())
+            self.assertEqual(kana_text.inner_text().strip(), "わたしはまいにちでんしゃでがっこうへいきます。")
+            self.assertEqual(kana_btn.inner_text().strip(), "隐藏假名读音")
+
+            # Submit a new JP translation card and verify clean reference + separate reference_kana
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
+            page.locator("#jp-start-blind").click()
+            page.locator('[data-draft-key="today_jp_0"]').fill("毎日電車で大学へ行きます。")
+            page.locator("#complete-jp-output").click()
+            stored_new = page.evaluate(
+                """(demoDate) => {
+                    const data = JSON.parse(document.getElementById('today-study-data').textContent || '{}');
+                    const hist = JSON.parse(localStorage.getItem('db_study_history_v1') || '[]');
+                    const card = hist.find((c) => c && c.id === `jp_${demoDate}_0`);
+                    return { expected: (data.jp_translation || [])[0] || {}, card };
+                }""",
+                DEMO_DATE,
+            )
+            self.assertIsNotNone(stored_new["card"])
+            expected_jp = (stored_new["expected"].get("polite_jp") or "").strip()
+            expected_kana = (stored_new["expected"].get("polite_kana") or "").strip()
+            self.assertEqual(stored_new["card"]["reference"], expected_jp)
+            self.assertEqual(stored_new["card"]["reference_kana"], expected_kana)
+            if expected_kana:
+                self.assertNotIn(f"（{expected_kana}）", stored_new["card"]["reference"])
+
+            # 3) Listen & Repeat early recording stop halts countdown immediately
+            page.evaluate(
+                """() => {
+                    window.Audio = class FakeAudio {
+                        constructor() { this.paused = true; this.onended = null; this.onerror = null; }
+                        play() {
+                            this.paused = false;
+                            setTimeout(() => { this.paused = true; if (this.onended) this.onended(); }, 10);
+                            return Promise.resolve();
+                        }
+                        pause() { this.paused = true; }
+                    };
+                    if (window.speechSynthesis) {
+                        window.speechSynthesis.cancel = () => {};
+                        window.speechSynthesis.speak = (utter) => {
+                            setTimeout(() => { if (utter && utter.onend) utter.onend(); }, 10);
+                        };
+                    }
+                }"""
+            )
+            page.locator('.nav-button[data-tab="english"]').click()
+            page.locator('[data-subtab-group="english"][data-subtab-key="speaking"]').click()
+            page.locator("#en-repeat-drawer summary").click()
+            page.locator('.en-repeat-standalone-btn[data-repeat-idx="0"]').click()
+            timer_wrap = page.locator('[data-repeat-timer="0"]')
+            timer_wrap.wait_for(state="visible", timeout=3000)
+            active_rec = page.locator('.en-repeat-rec-btn[data-repeat-rec="0"].is-repeating')
+            active_rec.wait_for(state="visible", timeout=3000)
+            page.wait_for_timeout(200)
+            active_rec.click()
+            sec_el = page.locator('[data-repeat-sec="0"]')
+            self.assertEqual(sec_el.inner_text().strip(), "已提前结束录音")
+            page.wait_for_timeout(350)
+            self.assertEqual(sec_el.inner_text().strip(), "已提前结束录音")

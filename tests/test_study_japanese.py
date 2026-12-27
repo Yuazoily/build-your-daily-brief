@@ -1942,6 +1942,165 @@ console.log("JP_DRILL_DEDUPE_OK");
         self.assertIn('class="quiz-options" lang="ja"', vocab_html)
         self.assertIn('id="jp-reading-box" class="jp-reading-box hide-ruby" lang="ja"', read_html)
 
+    def test_jp_vocab_30d_cross_section_dedupe_repair_n5_pool_and_kanji_prompt(self) -> None:
+        from inspect import signature
+        from digest_app.study.japanese import (
+            _KANJI_CHAR_RE,
+            _PURE_KANA_OPT_RE,
+            _build_japanese_prompt,
+            _build_japanese_vr_prompt,
+            _build_jp_repair_prompt,
+            _normalize_jp_vocab,
+            _select_jp_grammar_matrix,
+            extract_recent_jp_vocab_history,
+        )
+        from digest_app.fallback_banks import _JP_VOCAB_FALLBACK_BY_TIER, resolve_jp_stage
+
+        # 1) extract_recent_jp_vocab_history defaults to limit=120 and captures jp_phonetics targets
+        self.assertEqual(signature(extract_recent_jp_vocab_history).parameters["limit"].default, 120)
+        packs = [
+            {
+                "jp_vocab": [{"kind": "kanji_reading", "target_word": f"語彙{i}"}],
+                "jp_phonetics": [{"target_word": "牛乳", "distractor_word": "先生"}] if i == 0 else [],
+            }
+            for i in range(30)
+        ]
+        hist = extract_recent_jp_vocab_history(packs)
+        self.assertIn("語彙0", hist)
+        self.assertIn("語彙29", hist)
+        self.assertIn("牛乳", hist)
+        self.assertIn("先生", hist)
+
+        # 2) _build_japanese_vr_prompt merges jp_cooldown_words into AVOID list
+        vr_prompt = _build_japanese_vr_prompt(
+            "2026-12-27",
+            "N5-starter",
+            japanese_week=1,
+            recent_vocab_history=["牛乳"],
+            jp_cooldown_words=["駅", "牛乳"],
+        )
+        self.assertIn("AVOID repeating these recent vocab targets:", vr_prompt)
+        self.assertIn("牛乳", vr_prompt)
+        self.assertIn("駅", vr_prompt)
+
+        # 3) _normalize_jp_vocab runs 1-shot repair for blocked/missing slots BEFORE static fallback
+        stage = resolve_jp_stage("N5-starter", 1)
+        repair_prompts: list[str] = []
+
+        def fake_repair(rp: str):
+            repair_prompts.append(rp)
+            return {
+                "jp_vocab": [
+                    {
+                        "kind": "kanji_reading",
+                        "sentence_jp": "静かな公園で朝ごはんを食べます。",
+                        "target_word": "公園",
+                        "options": ["こうえん", "こえん", "ごうえん", "こうえ"],
+                        "answer_index": 0,
+                        "explanation_cn": "「公園」读作「こうえん」。",
+                    },
+                    {
+                        "kind": "context_vocab",
+                        "sentence_jp": "部屋に新しい（　）を買いました。",
+                        "options": ["つくえ", "でんしゃ", "てんき", "はる"],
+                        "answer_index": 0,
+                        "explanation_cn": "买进房间里的家具是「つくえ」。",
+                    },
+                ]
+            }
+
+        raw_with_blocked = [
+            {
+                "kind": "kanji_reading",
+                "sentence_jp": "毎朝牛乳を飲みます。",
+                "target_word": "牛乳",
+                "options": ["ぎゅうにゅう", "ぎゅにゅう", "ぎゅうにゅ", "きゅうにゅう"],
+                "answer_index": 0,
+                "explanation_cn": "blocked by phonetics history",
+            },
+            {
+                "kind": "kanji_reading",
+                "sentence_jp": "昨日、病院へ行きました。",
+                "target_word": "病院",
+                "options": ["びょういん", "びょいん", "びよういん", "ぴょういん"],
+                "answer_index": 0,
+                "explanation_cn": "valid",
+            },
+            {
+                "kind": "context_vocab",
+                "sentence_jp": "明日（　）で友達と会います。",
+                "options": ["えき", "みず", "ペン", "あさ"],
+                "answer_index": 0,
+                "explanation_cn": "blocked by cooldown words",
+            },
+            {
+                "kind": "context_vocab",
+                "sentence_jp": "外は少し（　）ですね。",
+                "options": ["さむい", "つくえ", "ほん", "いす"],
+                "answer_index": 0,
+                "explanation_cn": "valid",
+            },
+        ]
+        norm_vocab = _normalize_jp_vocab(
+            raw_with_blocked,
+            _JP_VOCAB_FALLBACK_BY_TIER["N5"],
+            "2026-12-27-test",
+            stage=stage,
+            recent_vocab_history=["牛乳"],
+            jp_cooldown_words=["えき"],
+            repair_fn=fake_repair,
+        )
+        self.assertEqual(len(repair_prompts), 1)
+        self.assertIn("牛乳", repair_prompts[0])
+        self.assertIn("えき", repair_prompts[0])
+        self.assertIn("病院", repair_prompts[0])
+        kr_targets = {x["target_word"] for x in norm_vocab if x["kind"] == "kanji_reading"}
+        cv_sents = {x["sentence_jp"] for x in norm_vocab if x["kind"] == "context_vocab"}
+        self.assertEqual(kr_targets, {"病院", "公園"})
+        self.assertIn("部屋に新しい（　）を買いました。", cv_sents)
+        self.assertIn("外は少し（　）ですね。", cv_sents)
+
+        # 4) N5 Week-1 static vocab fallback pool has >=12 distinct valid kanji_reading and >=12 context_vocab
+        n5_w1 = [x for x in _JP_VOCAB_FALLBACK_BY_TIER["N5"] if int(x.get("min_week", 1) or 1) == 1]
+        n5_w1_kr = [x for x in n5_w1 if x["kind"] == "kanji_reading"]
+        n5_w1_cv = [x for x in n5_w1 if x["kind"] == "context_vocab"]
+        self.assertGreaterEqual(len(n5_w1_kr), 12)
+        self.assertGreaterEqual(len(n5_w1_cv), 12)
+        self.assertEqual(len({x["target_word"] for x in n5_w1_kr}), len(n5_w1_kr))
+        self.assertEqual(len({x["sentence_jp"] for x in n5_w1_cv}), len(n5_w1_cv))
+        for item in n5_w1_kr:
+            self.assertNotIn("<ruby", item["sentence_jp"].lower())
+            self.assertNotIn("牛乳", item["sentence_jp"])
+            self.assertNotIn("先生", item["sentence_jp"])
+            self.assertTrue(_KANJI_CHAR_RE.search(item["target_word"]))
+            self.assertIn(item["target_word"], item["sentence_jp"])
+            self.assertEqual(len(item["options"]), 4)
+            self.assertEqual(len(set(item["options"])), 4)
+            self.assertTrue(all(_PURE_KANA_OPT_RE.match(o) for o in item["options"]))
+        for item in n5_w1_cv:
+            self.assertIn("（　）", item["sentence_jp"])
+            self.assertNotIn("牛乳", item["sentence_jp"])
+            self.assertNotIn("先生", item["sentence_jp"])
+            self.assertNotIn("ぎゅうにゅう", item["options"])
+            self.assertEqual(len(item["options"]), 4)
+            self.assertEqual(len(set(item["options"])), 4)
+
+        # 5) Main JP prompt and repair prompt instruct natural Shinjitai kanji in polite_jp/casual_jp
+        main_prompt = _build_japanese_prompt("2026-12-27", "N5-starter", japanese_week=1)
+        g_matrix = _select_jp_grammar_matrix("2026-12-27", japanese_week=1, japanese_level="N5-starter")
+        rep_prompt = _build_jp_repair_prompt(
+            "2026-12-27",
+            "N5-starter",
+            1,
+            {"jp_translation": 1},
+            [],
+            [],
+            g_matrix,
+        )
+        for p in (main_prompt, rep_prompt):
+            self.assertIn("In polite_jp and casual_jp, naturally use standard Japanese Shinjitai kanji", p)
+            self.assertIn("keep polite_kana as the full hiragana reading field", p)
+
 
 if __name__ == "__main__":
     unittest.main()
