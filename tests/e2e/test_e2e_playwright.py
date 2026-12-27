@@ -858,7 +858,7 @@ class PlaywrightE2ETests(unittest.TestCase):
                         en_card.locator("textarea.draft-box").fill(
                             "Although tools are convenient, handwritten notes still help memory."
                         )
-                        en_card.get_by_role("button", name="AI 拆骨批改").click()
+                        en_card.get_by_role("button", name="AI 批改").click()
                         en_card.locator(".fsrs-rec-hint").wait_for(state="visible", timeout=5000)
                         self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="3"]').get_attribute("class") or "")
                         self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="4"]').get_attribute("class") or "")
@@ -866,7 +866,7 @@ class PlaywrightE2ETests(unittest.TestCase):
 
                         # 2) AI grader with bug -> soft highlight on Again (1) / Hard (2)
                         en_card.locator("textarea.draft-box").fill("although tools help")
-                        en_card.get_by_role("button", name="AI 拆骨批改").click()
+                        en_card.get_by_role("button", name="AI 批改").click()
                         en_card.locator('[data-fsrs-rating="1"].is-recommended').wait_for(state="visible", timeout=5000)
                         self.assertIn("is-recommended", en_card.locator('[data-fsrs-rating="2"]').get_attribute("class") or "")
                         self.assertNotIn("is-recommended", en_card.locator('[data-fsrs-rating="3"]').get_attribute("class") or "")
@@ -984,7 +984,7 @@ class PlaywrightE2ETests(unittest.TestCase):
             page.locator('[data-review-filter="en_atomic"]').click()
             atomic_card = page.locator(f'.review-card[data-review-id="en_cw_{DEMO_DATE}_{cw_word}"]')
             self.assertEqual(atomic_card.locator("textarea.draft-box").count(), 0)
-            self.assertEqual(atomic_card.get_by_role("button", name="AI 拆骨批改").count(), 0)
+            self.assertEqual(atomic_card.get_by_role("button", name="AI 批改").count(), 0)
             self.assertTrue(atomic_card.locator(".atomic-answer-box").is_hidden())
             atomic_card.locator(".atomic-reveal-btn").click()
             self.assertTrue(atomic_card.locator(".atomic-answer-box").is_visible())
@@ -998,15 +998,9 @@ class PlaywrightE2ETests(unittest.TestCase):
                 "毎日図書館で",
             )
 
-            # Duplicate banner detects 1 near-duplicate and archives loser cleanly
-            banner = page.locator("#review-dedupe-banner")
-            self.assertTrue(banner.is_visible())
-            self.assertIn("1 张", banner.inner_text())
-            page.locator("#review-dedupe-btn").click()
-            self.assertTrue(banner.is_hidden())
-            self.assertIn("已归档 1 张重复旧卡并同步云端 ✓", page.locator("#backup-status").inner_text())
-            self.assertEqual(page.locator('.review-card[data-review-id="jp_dup_1"]').count(), 0)
-            self.assertEqual(page.locator('.review-card[data-review-id="jp_dup_2"]').count(), 1)
+            # One-time legacy dedupe tool has been removed cleanly
+            self.assertEqual(page.locator("#review-dedupe-banner").count(), 0)
+            self.assertEqual(page.locator("#check-review-duplicates").count(), 0)
 
             # Anki TSV includes hierarchical sub-kind tags
             with page.expect_download() as dl_info:
@@ -1047,7 +1041,10 @@ class PlaywrightE2ETests(unittest.TestCase):
             copy_btn.wait_for(state="visible", timeout=3000)
             self.assertEqual(copy_btn.inner_text().strip(), "复制升档配置")
             copy_btn.click()
-            # In headless Chromium without clipboard permissions, fallback execCommand copies or shows exact snippet
+            page.wait_for_function(
+                "() => { const el = document.getElementById('jp-copy-upgrade-config'); return el && el.innerText.trim() !== '复制升档配置'; }",
+                timeout=3000,
+            )
             btn_text = copy_btn.inner_text().strip()
             self.assertTrue(
                 btn_text == "已复制 config.json 片段 ✓" or '"japanese_level": "N5-starter"' in btn_text,

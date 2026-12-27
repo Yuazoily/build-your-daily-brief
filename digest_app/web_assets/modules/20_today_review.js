@@ -35,7 +35,7 @@
     const NEXT_ACTION_META = {
       en_reading: {
         title: "英语阅读 + 补全单词",
-        desc: "按 2026 托福考试顺序，先完成短文阅读与补全单词。",
+        desc: "先完成短文阅读与补全单词，进入状态。",
         tab: "english",
         subtab: "reading",
         anchor: "",
@@ -146,7 +146,7 @@
         return {
           ...base,
           desc: parts.length
-            ? `按 2026 托福考试顺序，先完成${parts.join("与")}。`
+            ? `先完成${parts.join("与")}，进入状态。`
             : base.desc,
         };
       }
@@ -806,38 +806,6 @@
         btn.textContent = saved ? "已加入复习 ✓" : "+ 收藏定位句到复习";
       });
     }
-    function runLegacyDuplicateCleanup(applyArchive) {
-      const fsrsApi = window.__SYNC_MERGE__;
-      const statusEl = document.getElementById("backup-status");
-      const raw = loadJSON(historyKey, []);
-      const list = Array.isArray(raw) ? raw : [];
-      if (!fsrsApi?.findNearDuplicateReviewCards) {
-        if (statusEl) statusEl.textContent = "去重模块未加载";
-        return 0;
-      }
-      if (!applyArchive) {
-        const det = fsrsApi.findNearDuplicateReviewCards(list);
-        renderReviewQueue();
-        if (statusEl) {
-          statusEl.textContent = det.count > 0
-            ? `发现 ${det.count} 张重复旧卡，可点击上方横幅一键归档`
-            : "未发现重复旧造句卡 ✓";
-        }
-        return det.count;
-      }
-      const res = fsrsApi.dedupeNearDuplicateReviewCards(list, RUN_DATE);
-      if (!res.count) {
-        renderReviewQueue();
-        if (statusEl) statusEl.textContent = "未发现重复旧造句卡 ✓";
-        return 0;
-      }
-      res.archivedCards.forEach((c) => reviewUnsavedDrafts.delete(c.id));
-      saveJSON(historyKey, res.nextCards);
-      syncToCloud({ action: "bulk_import", history: res.archivedCards });
-      renderReviewQueue();
-      if (statusEl) statusEl.textContent = `已归档 ${res.count} 张重复旧卡并同步云端 ✓`;
-      return res.count;
-    }
     const reviewFilterBar = document.getElementById("review-filter-bar");
     if (reviewFilterBar) {
       reviewFilterBar.querySelectorAll("[data-review-filter]").forEach((btn) => {
@@ -846,14 +814,6 @@
           renderReviewQueue();
         });
       });
-    }
-    const reviewDedupeBtn = document.getElementById("review-dedupe-btn");
-    if (reviewDedupeBtn) {
-      reviewDedupeBtn.addEventListener("click", () => runLegacyDuplicateCleanup(true));
-    }
-    const checkDupBtn = document.getElementById("check-review-duplicates");
-    if (checkDupBtn) {
-      checkDupBtn.addEventListener("click", () => runLegacyDuplicateCleanup(false));
     }
 
     function mergeHistoryLists(localList, incomingList) {
@@ -929,20 +889,6 @@
           btn.setAttribute("aria-selected", on ? "true" : "false");
           if (filterLabels[fk]) btn.textContent = filterLabels[fk];
         });
-      }
-
-      const dedupeBanner = document.getElementById("review-dedupe-banner");
-      const dedupeText = document.getElementById("review-dedupe-text");
-      if (dedupeBanner && dedupeText) {
-        const dupInfo = window.__SYNC_MERGE__?.findNearDuplicateReviewCards
-          ? window.__SYNC_MERGE__.findNearDuplicateReviewCards(history)
-          : { count: 0 };
-        if (dupInfo.count > 0) {
-          dedupeText.textContent = `发现 ${dupInfo.count} 张高度相似的旧造句卡`;
-          dedupeBanner.hidden = false;
-        } else {
-          dedupeBanner.hidden = true;
-        }
       }
 
       if (pillEl) pillEl.textContent = `${due.length} 题待复习`;
@@ -1197,7 +1143,7 @@
           const gradeBtn = document.createElement("button");
           gradeBtn.type = "button";
           gradeBtn.className = "copy-btn";
-          gradeBtn.textContent = "AI 拆骨批改";
+          gradeBtn.textContent = "AI 批改";
           gradeBtn.addEventListener("click", async () => {
             const draft = (box.value || "").trim();
             if (!draft) {

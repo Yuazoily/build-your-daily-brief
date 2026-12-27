@@ -865,22 +865,6 @@ p { text-wrap: pretty; }
   margin-bottom: 12px;
 }
 
-.review-dedupe-banner {
-  margin-bottom: 12px;
-  padding: 10px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  background: var(--warn-bg);
-  border: 1px solid var(--warn-border);
-  border-radius: var(--radius-md);
-  color: var(--warn-ink);
-  font-size: 13px;
-  font-weight: 500;
-}
-
 .review-card {
   padding: 16px;
   background: var(--surface-subtle);

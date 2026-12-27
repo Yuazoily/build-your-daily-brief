@@ -111,9 +111,9 @@ def _today_panel_html(
     if c["en_cw"] > 0:
         en_read_parts.append(f"{c['en_cw']} 空补全单词")
     first_desc = (
-        f"按 2026 托福考试顺序，先完成{'与 '.join(en_read_parts)}，迅速进入状态。"
+        f"先完成{'与 '.join(en_read_parts)}，进入状态。"
         if en_read_parts
-        else "按 2026 托福考试顺序，先完成短文阅读与补全单词，迅速进入状态。"
+        else "先完成短文阅读与补全单词，进入状态。"
     )
 
     def _task_row(key: str, label: str) -> str:
@@ -205,8 +205,8 @@ def _today_panel_html(
     <section class="toefl-profile-card" id="toefl-profile-card">
       <div class="toefl-profile-head">
         <div>
-          <h3>2026 托福 1.0–6.0 四科能力画像</h3>
-          <p class="scene-sub" id="toefl-profile-meta">近 14 天真实做题数据自动汇总，持续追踪进步节奏。</p>
+          <h3>TOEFL 1.0–6.0 四科能力画像</h3>
+          <p class="scene-sub" id="toefl-profile-meta">近 14 天做题数据汇总</p>
         </div>
         <div class="toefl-overall-pill">
           <strong id="toefl-overall-band" class="data-number">--</strong>
@@ -220,7 +220,7 @@ def _today_panel_html(
         <div class="toefl-band-tile"><span>Speaking</span><strong id="toefl-band-speaking" class="data-number">--</strong><small id="toefl-acc-speaking">尚无记录</small></div>
       </div>
       <details class="reveal-box" id="toefl-weak-drawer" style="margin-top:10px;">
-        <summary>查看近 14 天高频弱项与错词（自动反哺次日 AI 出题）</summary>
+        <summary>近 14 天高频弱项与错词</summary>
         <div id="toefl-weak-summary" class="toefl-weak-summary">
           <p class="muted-note">完成今日听读、补全单词、写作或口语评测后，这里会自动沉淀错题型与易错词。</p>
         </div>
@@ -243,7 +243,7 @@ def _review_panel_html(run_date: str) -> str:
       <div class="stage-heading-row">
         <div>
           <h2>FSRS 智能回译复习</h2>
-          <p class="stage-sub">{escape(run_date)} · 按 FSRS-5 记忆稳定性动态调度，支持长句回译与原子错题闪卡双模式复习。</p>
+          <p class="stage-sub">{escape(run_date)} · 按记忆曲线安排复习</p>
         </div>
         <span class="stage-count-pill" id="review-count-pill">0 题待复习</span>
       </div>
@@ -255,11 +255,6 @@ def _review_panel_html(run_date: str) -> str:
         <button class="option-button" type="button" role="tab" aria-selected="false" data-review-filter="writing">写作·造句 (0)</button>
         <button class="option-button" type="button" role="tab" aria-selected="false" data-review-filter="en_atomic">英语错题 (0)</button>
         <button class="option-button" type="button" role="tab" aria-selected="false" data-review-filter="jp_atomic">日语错题 (0)</button>
-      </div>
-
-      <div id="review-dedupe-banner" class="review-dedupe-banner" hidden>
-        <span id="review-dedupe-text"></span>
-        <button class="tool-toggle" type="button" id="review-dedupe-btn">一键归档去重</button>
       </div>
 
       <div id="review-queue-list" class="review-queue-list"></div>
@@ -282,10 +277,9 @@ def _review_panel_html(run_date: str) -> str:
       <div class="backup-bar">
         <div class="backup-info">
           <strong>数据防丢、双端迁移与 Anki 导出</strong>
-          <span>日常做题临时缓存每 45 天自动清理；FSRS 复习记录与打卡长期保留。</span>
+          <span>导出 / 导入学习备份与 Anki 卡片</span>
         </div>
         <div class="action-row" style="margin-top:0;">
-          <button class="tool-toggle" type="button" id="check-review-duplicates">检测重复旧卡</button>
           <button class="tool-toggle" type="button" id="export-study-data">导出学习备份 (.json)</button>
           <button class="tool-toggle" type="button" id="export-anki-tsv">导出 Anki (.tsv)</button>
           <button class="tool-toggle" type="button" id="import-study-data">导入恢复备份</button>

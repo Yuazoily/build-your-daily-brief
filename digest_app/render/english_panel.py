@@ -466,7 +466,7 @@ def _en_sentence_builder_html(items: list[dict[str, Any]]) -> str:
     <section class="section-band en-builder-band" id="en-sentence-builder-section">
       <div class="section-heading">
         <div>
-          <h2>2026 新制 · Build a Sentence（连词成句 {len(cards)} 题）</h2>
+          <h2>Build a Sentence（连词成句 {len(cards)} 题）</h2>
           <p class="scene-sub">ETS 全对计分热身：根据固定首尾词与标点，点击下方词块拼出准确句子（剔除多余干扰词）。</p>
         </div>
         <span class="quiz-score" id="en-builder-score">0 / {len(cards)}</span>
@@ -537,11 +537,10 @@ def _listen_and_repeat_html(
     if not selected:
         return """
         <details class="en-repeat-drawer" id="en-repeat-drawer">
-          <summary>2026 口语 · Listen &amp; Repeat 听后复述训练</summary>
+          <summary>Listen &amp; Repeat 听后复述训练</summary>
           <p class="muted-note" style="margin-top:8px;">当前未加载跟读句库，可在刷新后使用独立日常递进句练习。</p>
         </details>
         """
-    uses_standalone = any(item["start_sec"] is None for item in selected)
     items_html: list[str] = []
     for idx, item in enumerate(selected):
         if item["start_sec"] is not None and item["end_sec"] is not None:
@@ -592,14 +591,10 @@ def _listen_and_repeat_html(
             </div>
             """
         )
-    sub_desc = (
-        "独立日常校园递进句：按词数由短到长递进，点击「播这一句」播完后自动启动 10 秒复述倒计时（免 Azure · 自动走 Gemini 听音 / 语音转写双引擎）。"
-        if uses_standalone
-        else "按词数由短到长递进，点击「播这一句」播完后自动启动 10 秒复述倒计时（免 Azure · 支持 Gemini 听音与语音转写评分）。"
-    )
+    sub_desc = "按词数由短到长递进，点击「播这一句」播完后自动启动 10 秒复述倒计时。"
     return f"""
     <details class="en-repeat-drawer" id="en-repeat-drawer">
-      <summary>2026 口语 · Listen &amp; Repeat 听后复述训练（{len(selected)} 句由短到长 · 10 秒倒计时）</summary>
+      <summary>Listen &amp; Repeat 听后复述训练（{len(selected)} 句由短到长 · 10 秒倒计时）</summary>
       <div class="pron-drawer-bar">
         <p class="muted-note" style="margin:0;">{sub_desc}</p>
         <label class="pron-auto-toggle"><input type="checkbox" id="pron-auto-eval-toggle"> <span>录完自动评测</span></label>
@@ -673,7 +668,7 @@ def _speaking_interview_html(speaking_interview: dict[str, Any] | None) -> str:
     # Note: Browser local MediaRecorder playback; future extension point for /api/pronunciation Azure AI Speech Pronunciation Assessment.
     return f"""
     <details class="en-interview-drawer" id="en-interview-drawer">
-      <summary>2026 口语 · Take an Interview 模拟面试（4 题 × 45 秒）</summary>
+      <summary>Take an Interview 模拟面试（4 题 × 45 秒）</summary>
       <p class="muted-note" style="margin:8px 0 10px;">
         <strong>{escape(topic_en)}</strong>（{escape(topic_cn)}）· 点击「听面试官提问」盲听问题，播完 0 秒准备立即开始 45 秒口述作答。
       </p>
@@ -714,7 +709,7 @@ def _reading_passage_html(reading_passage: dict[str, Any] | None) -> str:
             )
         return f"""
         <section class="reading-passage-box" id="reading-passage-box" data-reading-task="daily_life">
-          <div class="reading-article-meta">2026 新制 · Read in Daily Life（双则日常实用阅读）{f' · {escape(topic_cn)}' if topic_cn else ''}</div>
+          <div class="reading-article-meta">Read in Daily Life（日常实用阅读）{f' · {escape(topic_cn)}' if topic_cn else ''}</div>
           <div class="daily-text-grid">{"".join(cards)}</div>
         </section>
         """
@@ -731,7 +726,7 @@ def _reading_passage_html(reading_passage: dict[str, Any] | None) -> str:
     )
     return f"""
     <section class="reading-passage-box" id="reading-passage-box" data-reading-task="academic_passage">
-      <div class="reading-article-meta">2026 新制 · Read an Academic Passage · 约 {total_words} 词{f' · {escape(topic_cn)}' if topic_cn else ''}</div>
+      <div class="reading-article-meta">Read an Academic Passage · 约 {total_words} 词{f' · {escape(topic_cn)}' if topic_cn else ''}</div>
       <h3 class="reading-passage-title">{escape(title)}</h3>
       <div class="reading-fulltext">{paras_html}</div>
     </section>
@@ -775,7 +770,7 @@ def _word_completion_html(drill: dict[str, Any]) -> str:
     <div class="quiz-block cw-card" id="reading-word-completion">
       <div class="quiz-header">
         <div>
-          <h3>2026 新制 · Complete the Words（补全单词）</h3>
+          <h3>Complete the Words（补全单词）</h3>
           <p class="scene-sub">{escape(instruction)}</p>
         </div>
         <span class="quiz-score" id="cw-score-badge">0 / {total}</span>
@@ -945,7 +940,7 @@ def _english_panel_html(
         goals_block = f'<ul class="detail-list email-goals">{goals_html}</ul>' if goals_html else ""
         writing_context_html = f"""
         <div class="email-scenario-box" id="en-email-scenario">
-          <div class="writing-type-pill">2026 新制 · Write an Email（7 分钟写邮件）</div>
+          <div class="writing-type-pill">Write an Email（7 分钟写邮件）</div>
           <p class="email-meta"><strong>收件人：</strong>{escape(recipient)} · <strong>主题：</strong>{escape(subject_cn)}</p>
           {goals_block}
         </div>
@@ -967,11 +962,11 @@ def _english_panel_html(
             )
             writing_context_html = (
                 f'<div class="discussion-context-box">'
-                f'<div class="writing-type-pill">2026 新制 · Academic Discussion（学术讨论）</div>'
+                f'<div class="writing-type-pill">Academic Discussion（学术讨论）</div>'
                 f"{prof_html}{post_rows}</div>"
             )
     output_subtitle = (
-        "今日主题（2026 写邮件）：" if task_type == "write_email" else "主题（2026 学术讨论）："
+        "今日主题（写邮件）：" if task_type == "write_email" else "今日主题（学术讨论）："
     )
     writing_placeholder = (
         "先不看答案写一封礼貌得体的英文邮件！写完后逐条勾选下方 6 大编译报错自检..."
@@ -1042,8 +1037,8 @@ def _english_panel_html(
       <section class="section-band">
         <div class="section-heading">
           <div>
-            <h2>2026 托福短文精练 &amp; 表达积木</h2>
-            <p class="scene-sub">短文阅读（每日统一 4 题）→ 10 空补全单词 → 提炼 3 块可复用表达积木。</p>
+            <h2>托福短文精练与表达积累</h2>
+            <p class="scene-sub">短文阅读、补全单词与表达积累。</p>
           </div>
         </div>
         <div class="exam-timer-bar" id="en-read-timer-bar" hidden>
@@ -1101,7 +1096,7 @@ def _english_panel_html(
           </div>
           <div class="writing-mode-tabs" id="en-writing-mode-tabs" role="tablist" aria-label="Writing mode">
             <button type="button" class="option-button active" data-writing-mode="translation" aria-selected="true">中译英热身</button>
-            <button type="button" class="option-button" data-writing-mode="essay" aria-selected="false">2026 真题整篇</button>
+            <button type="button" class="option-button" data-writing-mode="essay" aria-selected="false">真题整篇</button>
           </div>
         </div>
 
@@ -1141,7 +1136,7 @@ def _english_panel_html(
               <div class="bug-grid">{en_bugs}</div>
             </div>
             <div class="action-row">
-              <button class="copy-btn" type="button" id="grade-en-btn">{_svg_icon("spark", 14)}<span>AI 拆骨批改</span></button>
+              <button class="copy-btn" type="button" id="grade-en-btn">{_svg_icon("spark", 14)}<span>AI 批改</span></button>
               <button class="tool-toggle" type="button" id="complete-en-output">完成本题并加入明日复习队列</button>
               <span class="copy-status" id="en-output-status"></span>
             </div>
@@ -1191,7 +1186,7 @@ def _english_panel_html(
         <div class="section-heading">
           <div>
             <h2>Speaking · 托福口语实战</h2>
-            <p class="scene-sub">跟读（10 秒）+ 模拟面试（45 秒）；免 Azure，支持听音评分与转写校正。</p>
+            <p class="scene-sub">跟读（10 秒）+ 模拟面试（45 秒），支持录音评分。</p>
           </div>
           <button class="tool-toggle" type="button" id="speaking-mark-done-btn">打卡完成口语 ✓</button>
         </div>
@@ -1216,7 +1211,7 @@ def _english_panel_html(
         <div class="section-heading">
           <div>
             <h2>扩展泛读推荐</h2>
-            <p class="scene-sub">科普 / 文化 / 商业外媒延伸阅读外链（共 {len(extensive_reading)} 篇，独立于「阅读」2026 短文精练）。</p>
+            <p class="scene-sub">外媒延伸阅读（共 {len(extensive_reading)} 篇）</p>
           </div>
         </div>
         {extensive_reading_cards}

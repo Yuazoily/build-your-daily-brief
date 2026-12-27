@@ -722,7 +722,7 @@ export function normalizeGradeResult(raw, mode, userDraft = "", opts = {}) {
     ? bugs.length === 0
     : (typeof obj.is_zero_bug === "boolean" ? (obj.is_zero_bug && bugs.length === 0) : bugs.length === 0);
   const base = {
-    praise_cn: String(obj.praise_cn || (isZeroBug ? "句型骨架准确，暂无编译级错误。" : "")),
+    praise_cn: String(obj.praise_cn || (isZeroBug ? "句型准确，无明显语法错误。" : "")),
     is_zero_bug: isZeroBug,
     bugs,
     retest_skeleton_cn: isZeroBug ? "" : String(obj.retest_skeleton_cn || "").trim(),

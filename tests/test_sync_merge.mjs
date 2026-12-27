@@ -32,8 +32,6 @@ import {
   buildAnkiTsv,
   resolveCardType,
   resolveCardSubKind,
-  findNearDuplicateReviewCards,
-  dedupeNearDuplicateReviewCards,
 } from "../functions/_lib/sync_merge.js";
 import { onRequestPost, onRequestGet } from "../functions/api/sync.js";
 
@@ -1530,8 +1528,6 @@ test("app.js simulated-DOM harness: boots cleanly across canonical NEXT_PRIORITY
       buildAnkiTsv,
       resolveCardType,
       resolveCardSubKind,
-      findNearDuplicateReviewCards,
-      dedupeNearDuplicateReviewCards,
     };
     vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
     return {
@@ -2035,121 +2031,6 @@ test("card_type and sub_kind survive /api/sync round-trip and legacy cards defau
   assert.equal(atomicCard.sub_kind, "en_cw");
   assert.equal(resolveCardType(legacyCard), "writing");
   assert.equal(resolveCardSubKind(legacyCard), "en_translation");
-});
-
-test("findNearDuplicateReviewCards & dedupeNearDuplicateReviewCards preserve strongest survivor and isolate essays/atomic", () => {
-  const cards = [
-    {
-      id: "jp_dup_old",
-      kind: "jp",
-      prompt: "我每天在学校图书馆学习日语。",
-      reference: "毎日学校の図書館で日本語を勉強します。（まいにちがっこうのとしょかんでにほんごをべんきょうします）",
-      completed_date: "2026-12-10",
-      source_date: "2026-12-10",
-      next_review_date: "2026-12-27",
-      fsrs_reps: 1,
-      fsrs_stability: 3.1,
-      updated_at: "2026-12-11T08:00:00.000Z",
-      archived: false,
-    },
-    {
-      id: "jp_dup_strong",
-      kind: "jp",
-      prompt: "我每天在图书馆学习日语",
-      reference: "毎日学校の図書館で日本語を勉強します。",
-      completed_date: "2026-12-12",
-      source_date: "2026-12-12",
-      next_review_date: "2026-12-27",
-      fsrs_reps: 4,
-      fsrs_stability: 18.5,
-      updated_at: "2026-12-20T08:00:00.000Z",
-      archived: false,
-    },
-    {
-      id: "jp_distinct",
-      kind: "jp",
-      prompt: "周末我想去新宿买新电脑。",
-      reference: "週末は新宿へ新しいパソコンを買いに行きたいです。",
-      completed_date: "2026-12-15",
-      next_review_date: "2026-12-27",
-      fsrs_reps: 0,
-      archived: false,
-    },
-    {
-      id: "en_essay_1",
-      kind: "en",
-      writing_mode: "essay",
-      sub_kind: "en_essay",
-      prompt: "Online courses improve accessibility for students.",
-      reference: "Online courses improve accessibility for students everywhere.",
-      completed_date: "2026-12-15",
-      next_review_date: "2026-12-27",
-      archived: false,
-    },
-    {
-      id: "en_trans_1",
-      kind: "en",
-      sub_kind: "en_translation",
-      prompt: "Online courses improve accessibility for students.",
-      reference: "Online courses improve accessibility for students everywhere.",
-      completed_date: "2026-12-16",
-      next_review_date: "2026-12-27",
-      archived: false,
-    },
-    {
-      id: "jp_atomic_1",
-      kind: "jp",
-      card_type: "atomic",
-      sub_kind: "jp_cloze",
-      prompt: "我每天在学校图书馆学习日语。",
-      reference: "毎日学校の図書館で日本語を勉強します。",
-      completed_date: "2026-12-18",
-      next_review_date: "2026-12-27",
-      archived: false,
-    },
-    {
-      id: "en_dup_a",
-      kind: "en",
-      prompt: "虽然费用很高，我们还是参加了。",
-      reference: "Although the cost was very high, we still decided to attend the conference.",
-      completed_date: "2026-12-10",
-      next_review_date: "2026-12-27",
-      fsrs_reps: 2,
-      fsrs_stability: 6.0,
-      updated_at: "2026-12-15T08:00:00.000Z",
-      archived: false,
-    },
-    {
-      id: "en_dup_b",
-      kind: "en",
-      prompt: "尽管花销不低，我们仍去参加了会议。",
-      reference: "Although the cost was very high, we still decided to attend the conference yesterday.",
-      completed_date: "2026-12-11",
-      next_review_date: "2026-12-27",
-      fsrs_reps: 2,
-      fsrs_stability: 12.0,
-      updated_at: "2026-12-14T08:00:00.000Z",
-      archived: false,
-    },
-  ];
-
-  const detected = findNearDuplicateReviewCards(cards);
-  assert.equal(detected.count, 2);
-  assert.deepEqual(new Set(detected.duplicateIds), new Set(["jp_dup_old", "en_dup_a"]));
-
-  const deduped = dedupeNearDuplicateReviewCards(cards, "2026-12-27", "2026-12-27T10:00:00.000Z");
-  assert.equal(deduped.count, 2);
-  const byId = new Map(deduped.nextCards.map((c) => [c.id, c]));
-  assert.equal(byId.get("jp_dup_strong").archived, false);
-  assert.equal(byId.get("jp_dup_old").archived, true);
-  assert.equal(byId.get("jp_dup_old").next_review_date, "");
-  assert.ok(byId.get("jp_dup_old").updated_at > "2026-12-11T08:00:00.000Z");
-  assert.equal(byId.get("en_dup_b").archived, false);
-  assert.equal(byId.get("en_dup_a").archived, true);
-  assert.equal(byId.get("jp_distinct").archived, false);
-  assert.equal(byId.get("en_essay_1").archived, false);
-  assert.equal(byId.get("en_trans_1").archived, false);
-  assert.equal(byId.get("jp_atomic_1").archived, false);
 });
 
 test("en_metrics weak-item caps retain up to 50 unique entries across wrong_tags, wrong_words, and red_words", () => {

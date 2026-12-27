@@ -87,9 +87,7 @@ def _build_sync_merge_iife(source: str) -> str:
         "escapeAnkiTsvField: escapeAnkiTsvField, "
         "buildAnkiTsv: buildAnkiTsv, "
         "resolveCardType: resolveCardType, "
-        "resolveCardSubKind: resolveCardSubKind, "
-        "findNearDuplicateReviewCards: findNearDuplicateReviewCards, "
-        "dedupeNearDuplicateReviewCards: dedupeNearDuplicateReviewCards "
+        "resolveCardSubKind: resolveCardSubKind "
         "};\n"
         '})(typeof window !== "undefined" ? window : globalThis);'
     )

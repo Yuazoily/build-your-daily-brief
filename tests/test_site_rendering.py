@@ -653,10 +653,14 @@ class SiteRenderingTests(unittest.TestCase):
         review_html = _review_panel_html("2026-12-27")
         for fkey in ("all", "writing", "en_atomic", "jp_atomic"):
             self.assertIn(f'data-review-filter="{fkey}"', review_html)
-        self.assertIn('id="review-dedupe-banner"', review_html)
-        self.assertIn('id="check-review-duplicates"', review_html)
-        self.assertIn("每 45 天自动清理", review_html)
+        self.assertNotIn('id="review-dedupe-banner"', review_html)
+        self.assertNotIn('id="check-review-duplicates"', review_html)
+        self.assertIn("导出 / 导入学习备份与 Anki 卡片", review_html)
+        self.assertIn("近 14 天做题数据汇总", html)
         self.assertNotIn("每 14 天自动清理", review_html)
+        self.assertNotIn("免 Azure", html)
+        self.assertNotIn("拆骨批改", html)
+        self.assertNotIn("2026 新制", html)
 
         # Dynamic counts derive from study_pack and fall back cleanly without hardcoded numbers
         empty_tasks = dict(build_daily_tasks({}, external_tasks=custom_ext))

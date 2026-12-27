@@ -655,7 +655,7 @@ def _japanese_panel_html(
                 <button class="copy-btn jp-grade-btn" type="button"
                         data-jp-grade-idx="{idx}"
                         data-cn-prompt="{escape(str(jp_item.get('cn_prompt', '')), quote=True)}"
-                        data-ref-jp="{escape(polite_jp, quote=True)}">{_svg_icon("spark", 14)}<span>AI 拆骨批改</span></button>
+                        data-ref-jp="{escape(polite_jp, quote=True)}">{_svg_icon("spark", 14)}<span>AI 批改</span></button>
                 <span class="copy-status" data-jp-grade-status="{idx}"></span>
               </div>
               <div class="grade-result" data-jp-grade-result="{idx}" hidden></div>
@@ -730,7 +730,7 @@ def _japanese_panel_html(
         <div class="section-heading">
           <div>
             <h2>文字 · 词汇</h2>
-            <p class="scene-sub">2 道汉字读音（不注音防剧透）+ 2 道语境选词。</p>
+            <p class="scene-sub">汉字读音与语境选词。</p>
           </div>
           <span class="quiz-score" data-quiz-score="jp_voca">0 / {len(vocab_items)}</span>
         </div>

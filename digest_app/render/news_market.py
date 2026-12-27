@@ -229,7 +229,7 @@ def _news_html(
 
     saved_panel = (
         '<section class="section-band news-cat-panel" data-news-panel="saved" id="news-saved-panel" hidden>'
-        '<div class="section-heading"><div><h2>Saved Reading</h2><p class="scene-sub">已收藏的文章（支持跨设备云端同步，最多 40 篇）</p></div></div>'
+        '<div class="section-heading"><div><h2>Saved Reading</h2><p class="scene-sub">已收藏文章</p></div></div>'
         '<div id="news-saved-list"><p class="empty">还没有收藏文章，点击任意卡片上的「收藏」即可加入。</p></div>'
         '</section>'
     )

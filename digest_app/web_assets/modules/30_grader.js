@@ -66,7 +66,7 @@
           type: "篇幅不足",
           original: `${words.length} 词`,
           fixed: "建议至少 80–120 词",
-          reason: "演示模式下检测到篇幅较短，真实部署后会启用防虚高字数硬封顶评分。",
+          reason: "演示模式检测到篇幅较短，建议至少写满 80–120 词。",
         });
       }
       const simBand = isEssay ? (words.length >= 80 ? 4.5 : words.length >= 40 ? 3.5 : 2.5) : 0;
@@ -79,7 +79,7 @@
           is_zero_bug: bugs.length === 0,
           bugs,
           corrected_en: fixedEn,
-          rubric_cn: isEssay ? "演示模式估算分：部署后将由 DeepSeek / Gemini 按 2026 TOEFL 1.0–6.0 评分标准逐项打分。" : "句子级快检（演示模式）：部署后自动接入真实大模型拆骨批改。",
+          rubric_cn: isEssay ? "演示模式估算分，部署后接入真实 TOEFL 1.0–6.0 评分。" : "句子级快检（演示模式）。",
           toefl_band_6: isEssay && simBand ? `${simBand.toFixed(1)} / 6.0` : "",
           toefl_score_band: isEssay ? "" : (bugs.length === 0 ? "5.0 / 5.0" : "3.5 / 5.0"),
           retest_skeleton_cn: isRetest || isEssay ? "" : "Although [A], [B] still holds practical value for [C].",
@@ -137,7 +137,7 @@
       badge.className = isZero ? "grade-badge-ok" : "grade-badge-bug";
       badge.textContent = sameAsDraft
         ? "原句已达标，无需改写 ✓"
-        : (isZero ? "0 报错通关 ✓" : (bugs.length === 0 ? "建议优化表达" : `拆出 ${bugs.length} 处硬伤`));
+        : (isZero ? "无明显硬伤 ✓" : (bugs.length === 0 ? "建议优化表达" : `发现 ${bugs.length} 处问题`));
       head.appendChild(badge);
       if (meta?.model) {
         const mTag = document.createElement("span");
@@ -154,7 +154,7 @@
           const scorePill = document.createElement("span");
           scorePill.className = "grade-score-pill";
           scorePill.textContent = res.toefl_band_6
-            ? `2026 TOEFL 估分：${res.toefl_band_6}`
+            ? `TOEFL 估分：${res.toefl_band_6}`
             : `单句语言质量：${res.toefl_score_band}`;
           rubricBar.appendChild(scorePill);
         }
@@ -253,7 +253,7 @@
           : "N5";
       fixedTitle.textContent = sameAsDraft
         ? "原句已达标，无需改写（保留原表达对照）"
-        : (mode === "jp" ? `零报错修正版（${jpStageLbl} 礼貌体）` : "零报错高分修正版");
+        : (mode === "jp" ? `参考修正版（${jpStageLbl} 礼貌体）` : "高分修正版");
       fixedBox.appendChild(fixedTitle);
       const fixedLine = document.createElement("p");
       if (mode === "jp") fixedLine.lang = "ja";
@@ -308,13 +308,13 @@
         const retestBox = document.createElement("div");
         retestBox.className = "grade-retest-box";
         const rTitle = document.createElement("strong");
-        rTitle.textContent = "15 秒同骨架换词复测";
+        rTitle.textContent = "同句型复测";
         retestBox.appendChild(rTitle);
 
         if (res.retest_skeleton_cn) {
           const rSkel = document.createElement("p");
           rSkel.className = "muted-note";
-          rSkel.textContent = `同骨架目标：${res.retest_skeleton_cn}`;
+          rSkel.textContent = `目标句型：${res.retest_skeleton_cn}`;
           retestBox.appendChild(rSkel);
         }
 
@@ -405,7 +405,7 @@
         const en = data?.en_translation || {};
         const promptCn = en.cn_prompt || (document.getElementById("en-cn-prompt")?.textContent || "").trim();
         gradeEnBtn.disabled = true;
-        if (statusEl) statusEl.textContent = "AI 正在拆骨批改...";
+        if (statusEl) statusEl.textContent = "AI 正在批改...";
         try {
           const resp = await callGeminiGrade({
             mode: "en",
@@ -448,7 +448,7 @@
           return;
         }
         btn.disabled = true;
-        if (statusEl) statusEl.textContent = "AI 正在拆骨批改...";
+        if (statusEl) statusEl.textContent = "AI 正在批改...";
         try {
           const resp = await callGeminiGrade({
             mode: "jp",

@@ -864,7 +864,7 @@
       if (data?.toefl_band) {
         const tBadge = document.createElement("span");
         tBadge.className = "pron-score-badge";
-        tBadge.textContent = `2026 TOEFL ${Number(data.toefl_band).toFixed(1)}/6.0`;
+        tBadge.textContent = `TOEFL ${Number(data.toefl_band).toFixed(1)}/6.0`;
         badgeWrap.appendChild(tBadge);
       }
       const items = [
@@ -1080,7 +1080,7 @@
         setPronunciationButtonsBusy(false, null);
         return;
       }
-      renderPronunciationNote(panel, forceTranscriptOnly ? "正在按转写文本提交 AI 口语批改..." : "正在本地转码 WAV 并提交免 Azure 双引擎评测...", false);
+      renderPronunciationNote(panel, forceTranscriptOnly ? "正在评分..." : "正在上传录音并评分...", false);
       try {
         const form = new FormData();
         let truncated = false;
@@ -1713,7 +1713,7 @@
           return;
         }
         gradeEssayBtn.disabled = true;
-        if (statusEl) statusEl.textContent = "AI 正在按 2026 托福 1.0–6.0 标准评分...";
+        if (statusEl) statusEl.textContent = "AI 正在评分...";
         try {
           const resp = await callGeminiGrade({
             mode: "en",
@@ -1876,7 +1876,7 @@
           : "待积累";
       }
       if (metaEl && profile.days > 0) {
-        metaEl.textContent = `已汇总近 ${profile.days} 天真实数据 · 2026 ETS 1.0–6.0 半分制`;
+        metaEl.textContent = `近 ${profile.days} 天做题汇总 · TOEFL 1.0–6.0`;
       }
       const secPairs = [
         ["reading", profile.sections.reading, profile.accuracy.reading !== null ? `正确率 ${profile.accuracy.reading}%` : "尚无记录"],
