@@ -207,6 +207,13 @@
           tag.textContent = b.tag || "语法修正";
           item.appendChild(tag);
 
+          if (mode === "en" && res.toefl_band_6 && (b.severity === "minor" || b.severity === "major")) {
+            const sev = document.createElement("span");
+            sev.className = b.severity === "minor" ? "grade-bug-severity is-minor" : "grade-bug-severity is-major";
+            sev.textContent = b.severity === "minor" ? "轻微" : "主要";
+            item.appendChild(sev);
+          }
+
           const diff = document.createElement("div");
           diff.className = "grade-bug-diff";
           if (b.original) {

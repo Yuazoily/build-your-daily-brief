@@ -511,11 +511,11 @@ test("grade.js supports writing_mode='essay' with 2026 TOEFL 1.0–6.0 rubric", 
     assert.ok(seenPrompt.includes("1.0–6.0"));
     assert.ok(seenPrompt.includes("严格反虚高校准"));
     const body = await resp.json();
-    // 1 bug caps essay score deterministically to <= 4.5/6.0 even when model says 5.0/6.0
-    assert.equal(body.result.toefl_score_band, "4.5/6.0");
-    assert.equal(body.result.band_6_num, 4.5);
-    assert.equal(body.result.cefr_level, "B2");
-    assert.ok(body.result.rubric_cn.includes("封顶至 4.5/6.0"));
+    // 1 isolated minor bug (冠词) allows up to 5.5/6.0; model's 5.0/6.0 is preserved (not blunted to 4.5)
+    assert.equal(body.result.toefl_score_band, "5.0/6.0");
+    assert.equal(body.result.band_6_num, 5.0);
+    assert.equal(body.result.cefr_level, "C1");
+    assert.equal(body.result.bugs[0].severity, "minor");
     assert.equal(body.result.task_fulfillment_cn, "3 项要求均清晰表达。");
     assert.equal(body.result.retest_cn, "");
   } finally {
@@ -557,8 +557,42 @@ test("grade.js separates non-essay sentence scores from 6.0 band, enforces essay
   assert.equal(shortEssay.toefl_score_band, "3.0/6.0");
   assert.equal(shortEssay.cefr_level, "B1");
 
-  // 3) Essay with >= 2 bugs capped at <= 4.0/6.0
-  const buggyEssay = normalizeGradeResult(
+  // 3) Graduated severity-aware essay caps:
+  //    1 minor -> <= 5.5; 1 major -> <= 5.0; 1 major + 1 minor (1.5) -> <= 4.5; 2 major + 1 minor (2.5) -> <= 4.0; 4 major -> <= 3.5
+  const richDraftForCaps =
+    "Dear Professor Sato, I appreciate your guidance regarding our upcoming capstone presentation scheduled for Thursday afternoon. " +
+    "While finalizing our comparative benchmark graphs yesterday, my teammate discovered an unexpected latency spike in the wireless sensor module. " +
+    "To ensure accurate experimental results during the demonstration, could we briefly postpone our live walkthrough until Monday morning? " +
+    "Meanwhile, we will gladly submit the written methodology report alongside raw calibration logs before the original deadline tomorrow evening. " +
+    "Please let me know whether this arrangement fits your grading timeline and department laboratory reservations.";
+
+  const oneMinor = normalizeGradeResult(
+    {
+      toefl_score_band: "6.0/6.0",
+      bugs: [{ tag: "冠词", original: "for report", fix: "for the report", reason_cn: "特指" }],
+      is_zero_bug: false,
+    },
+    "en",
+    richDraftForCaps,
+    { isEssayMode: true, taskType: "write_email" }
+  );
+  assert.equal(oneMinor.band_6_num, 5.5);
+  assert.equal(oneMinor.bugs[0].severity, "minor");
+
+  const oneMajor = normalizeGradeResult(
+    {
+      toefl_score_band: "5.5/6.0",
+      bugs: [{ tag: "主谓一致", original: "students has", fix: "students have", reason_cn: "复数主语" }],
+      is_zero_bug: false,
+    },
+    "en",
+    richDraftForCaps,
+    { isEssayMode: true, taskType: "write_email" }
+  );
+  assert.equal(oneMajor.band_6_num, 5.0);
+  assert.equal(oneMajor.bugs[0].severity, "major");
+
+  const mixed15 = normalizeGradeResult(
     {
       toefl_score_band: "5.5/6.0",
       bugs: [
@@ -571,7 +605,56 @@ test("grade.js separates non-essay sentence scores from 6.0 band, enforces essay
     Array(90).fill("word").join(" "),
     { isEssayMode: true, taskType: "write_email" }
   );
-  assert.equal(buggyEssay.band_6_num, 4.0);
+  assert.equal(mixed15.band_6_num, 4.5);
+
+  const mixed25 = normalizeGradeResult(
+    {
+      toefl_score_band: "5.5/6.0",
+      bugs: [
+        { tag: "主谓一致", original: "students has", fix: "students have", reason_cn: "复数", severity: "major" },
+        { tag: "时态错误", original: "yesterday go", fix: "yesterday went", reason_cn: "过去时", severity: "major" },
+        { tag: "拼写", original: "recieve", fix: "receive", reason_cn: "拼写", severity: "minor" },
+      ],
+      is_zero_bug: false,
+    },
+    "en",
+    Array(90).fill("word").join(" "),
+    { isEssayMode: true, taskType: "write_email" }
+  );
+  assert.equal(mixed25.band_6_num, 4.0);
+
+  const fourMajor = normalizeGradeResult(
+    {
+      toefl_score_band: "5.5/6.0",
+      bugs: [
+        { tag: "时态", original: "go1", fix: "went1", reason_cn: "错", severity: "major" },
+        { tag: "时态", original: "go2", fix: "went2", reason_cn: "错", severity: "major" },
+        { tag: "时态", original: "go3", fix: "went3", reason_cn: "错", severity: "major" },
+        { tag: "时态", original: "go4", fix: "went4", reason_cn: "错", severity: "major" },
+      ],
+      is_zero_bug: false,
+    },
+    "en",
+    Array(90).fill("word").join(" "),
+    { isEssayMode: true, taskType: "write_email" }
+  );
+  assert.equal(fourMajor.band_6_num, 3.5);
+
+  // Relaxed lexical diversity (>= 0.42) allows concise domain-focused essay (80+ words, diversity in [0.42, 0.50)) to reach 5.5
+  const conciseStrongBase =
+    "Online learning improves schedule flexibility, campus accessibility, recorded lectures, collaborative assignments, and mentor feedback. " +
+    "Although virtual seminars sometimes reduce spontaneous interaction, structured discussion boards maintain intellectual engagement. " +
+    "Students therefore benefit from balanced courses combining digital tools with practical studio workshops. " +
+    "Furthermore, online learning improves schedule flexibility and campus accessibility for working learners attending global programs. " +
+    "Recorded lectures, collaborative assignments, and mentor feedback reinforce structured discussion boards during balanced courses with digital tools. " +
+    "Practical studio workshops and structured discussion boards consistently maintain intellectual engagement across every term.";
+  const conciseEssay = normalizeGradeResult(
+    { toefl_score_band: "5.5/6.0", cefr_level: "C1", bugs: [], is_zero_bug: true },
+    "en",
+    conciseStrongBase,
+    { isEssayMode: true, taskType: "write_email" }
+  );
+  assert.equal(conciseEssay.band_6_num, 5.5);
 
   // 4) Flat/repetitive 0-bug essay (>= 80 words) capped at <= 5.0/6.0
   const flatEssay = normalizeGradeResult(
@@ -921,7 +1004,7 @@ test("filterValidBugs preserves real EN punctuation/case/space bugs, avoids essa
   assert.equal(nitNormalized.is_zero_bug, true);
   assert.equal(nitNormalized.band_6_num, 6.0);
 
-  // Real grammar bug in essay still caps properly to <= 4.5
+  // 1 real major grammar bug in essay caps properly to <= 5.0
   const realBugEssay = normalizeGradeResult(
     {
       praise_cn: "Good structure.",
@@ -933,7 +1016,7 @@ test("filterValidBugs preserves real EN punctuation/case/space bugs, avoids essa
     strongEmail,
     { isEssayMode: true, taskType: "write_email", wordCount: 99 }
   );
-  assert.equal(realBugEssay.band_6_num, 4.5);
+  assert.equal(realBugEssay.band_6_num, 5.0);
 
   // JP filterValidBugs:
   // (i) all-hiragana draft + kanji-quoted real bug -> KEPT

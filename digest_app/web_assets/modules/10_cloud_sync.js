@@ -218,7 +218,7 @@
               ...(Array.isArray(curStreak.dates) ? curStreak.dates : []),
               ...(Array.isArray(parsed.streak?.dates) ? parsed.streak.dates : []),
             ]);
-            const mergedDatesList = Array.from(mergedDatesSet).sort().slice(-90);
+            const mergedDatesList = Array.from(mergedDatesSet).sort().slice(-365);
             saveJSON(streakKey, { count: curStreak.count || 0, dates: mergedDatesList });
 
             let mergedToday = null;
@@ -468,7 +468,7 @@
         const curStreak = loadJSON(streakKey, { count: 0, dates: [] });
         const localDates = Array.isArray(curStreak.dates) ? curStreak.dates : [];
         const localOnlyDates = localDates.filter((d) => !cloudDateSet.has(d));
-        const unionDates = Array.from(new Set([...localDates, ...cloudDates])).sort().slice(-90);
+        const unionDates = Array.from(new Set([...localDates, ...cloudDates])).sort().slice(-365);
         saveJSON(streakKey, { count: curStreak.count || 0, dates: unionDates });
 
         const hasNewerMetricsSection = (mergedObj, cloudObj, keys) => {

@@ -151,7 +151,7 @@ export function mergeDailyProgress(kind, existingObj, incomingObj) {
 
   if (kind === "en_metrics") {
     const merged = { ...existing };
-    const mergeUniqueCap = (a, b, cap = 20) => {
+    const mergeUniqueCap = (a, b, cap = 50) => {
       const out = [];
       const seen = new Set();
       for (const list of [Array.isArray(a) ? a : [], Array.isArray(b) ? b : []]) {
@@ -177,10 +177,10 @@ export function mergeDailyProgress(kind, existingObj, incomingObj) {
         total: numMax(prev.total, next.total),
       };
       if (prev.wrong_tags || next.wrong_tags) {
-        out.wrong_tags = mergeUniqueCap(prev.wrong_tags, next.wrong_tags, 20);
+        out.wrong_tags = mergeUniqueCap(prev.wrong_tags, next.wrong_tags, 50);
       }
       if (prev.wrong_words || next.wrong_words) {
-        out.wrong_words = mergeUniqueCap(prev.wrong_words, next.wrong_words, 20);
+        out.wrong_words = mergeUniqueCap(prev.wrong_words, next.wrong_words, 50);
       }
       merged[secKey] = out;
     }
@@ -210,7 +210,7 @@ export function mergeDailyProgress(kind, existingObj, incomingObj) {
           ? nextBand
           : (Number.isFinite(prevBand) && prevBand > 0 ? prevBand : 0),
         pron_score: numMax(prevS.pron_score, nextS.pron_score),
-        red_words: mergeUniqueCap(prevS.red_words, nextS.red_words, 20),
+        red_words: mergeUniqueCap(prevS.red_words, nextS.red_words, 50),
       };
     }
     return merged;

@@ -74,6 +74,7 @@ const BUGS_ARRAY_SCHEMA = {
       original: { type: "STRING" },
       fix: { type: "STRING" },
       reason_cn: { type: "STRING" },
+      severity: { type: "STRING" },
     },
     required: ["tag", "original", "fix", "reason_cn"],
   },
@@ -190,16 +191,16 @@ function buildEnglishEssayPrompt({ taskType = "academic_discussion", scenarioTex
     "【严格反虚高校准（硬规则）】",
     "- 默认起评基准为 3.5/6.0，严禁礼貌性/鼓励性虚高打分！",
     "- 切忌把泛泛而谈、B1 简单句堆砌、缺少具体支撑或漏掉任一任务要点的习作评到 5.0 及以上。",
-    "- 只有同时满足：全部要点覆盖 + 篇幅达标（邮件 ≥ 80 词 / 讨论 ≥ 100 词）+ 词汇精确与句式多样 + 0 处明显语法/搭配硬伤，才允许评到 5.5–6.0。",
+    "- 只有同时满足：全部要点覆盖 + 篇幅达标（邮件 ≥ 80 词 / 讨论 ≥ 100 词）+ 词汇精确与句式多样 + 0 处明显语法/搭配硬伤，才允许评到 5.5–6.0；若论证扎实且至多只有 1 处孤立轻微瑕疵（minor），允许评到 5.0–5.5。",
     "【评分档位（严格按 2026 ETS 1.0–6.0 分制）】",
-    "- 5.5–6.0 (C1+/C2)：要点全覆盖、篇幅达标、论证扎实、句式丰富、语言几乎无瑕疵且搭配地道",
+    "- 5.5–6.0 (C1+/C2)：要点全覆盖、篇幅达标、论证扎实、句式丰富、搭配地道（6.0 须零瑕疵；5.5 允许至多 1 处孤立轻微瑕疵）",
     "- 4.5–5.0 (B2+/C1)：完成任务较好、逻辑清楚、偶有轻微非致命语病或表达略平淡",
     "- 3.5–4.0 (B1+/B2)：基本完成任务但展开单薄、篇幅偏短或存在多处中式表达/语法错误",
     "- ≤ 3.0 (A2–B1)：偏题/漏要点/篇幅严重不足（< 45 词）或严重语病影响理解",
     "【输出要求】风格直白犀利：",
     "- toefl_score_band: 返回 \"X.X/6.0\"（如 \"4.0/6.0\"）；cefr_level: 返回 A2/B1/B2/C1/C2。",
     "- task_fulfillment_cn / coherence_cn / language_cn: 各用 1–2 句直白中文给出扣分原因与提分点。",
-    "- bugs: 仅列出真正影响分数的语法/搭配/拼写/语用硬伤（严禁凑数，严禁把“词汇升级/句式润色/风格建议”写进 bugs；确无真实硬伤必须返回空数组 []）。",
+    "- bugs: 仅列出真正影响分数的语法/搭配/拼写/语用硬伤（严禁凑数，严禁把“词汇升级/句式润色/风格建议”写进 bugs；确无真实硬伤必须返回空数组 []）。每条必须包含 severity：\"minor\"（不影响理解的孤立冠词/介词/标点/轻微拼写失误）或 \"major\"（从句结构错误、时态/主谓一致崩坏、严重中式表达或影响理解的错误）。",
     "- corrected_en: 保留用户核心观点，给出可直接背诵的 5.5 分升格完整范文。",
     "- lego_blocks: 提炼 3 个最值得复用的高分句型或词块。",
     '- retest_cn: 必须返回空字符串 ""。',
@@ -534,18 +535,35 @@ function stripJpOriginalNotes(rawOriginal) {
   return String(rawOriginal || "").replace(JP_ORIGINAL_NOTE_RE, "").trim();
 }
 
+const MINOR_BUG_TAG_RE = /标点|大小写|冠词|拼写|typo|punctuation|article/i;
+
+function normalizeBugSeverity(rawSeverity, tag = "") {
+  const s = String(rawSeverity || "").trim().toLowerCase();
+  if (s === "minor" || s === "major") return s;
+  return MINOR_BUG_TAG_RE.test(String(tag || "")) ? "minor" : "major";
+}
+
 export function filterValidBugs(rawBugs, mode, userDraft = "") {
   if (!Array.isArray(rawBugs)) return [];
   const normDraft = normalizeCompareText(userDraft);
   const draftHasKanji = /[\u4e00-\u9fff]/.test(normDraft);
   const nonNoopBugs = rawBugs
     .filter((b) => b && typeof b === "object")
-    .map((b) => ({
-      tag: String(b.tag || "语法问题"),
-      original: mode === "jp" ? stripJpOriginalNotes(b.original) : String(b.original || ""),
-      fix: String(b.fix || ""),
-      reason_cn: String(b.reason_cn || ""),
-    }))
+    .map((b) => {
+      const tag = String(b.tag || "语法问题");
+      const out = {
+        tag,
+        original: mode === "jp" ? stripJpOriginalNotes(b.original) : String(b.original || ""),
+        fix: String(b.fix || ""),
+        reason_cn: String(b.reason_cn || ""),
+      };
+      if (mode === "en") {
+        out.severity = normalizeBugSeverity(b.severity, tag);
+      } else if (b.severity === "minor" || b.severity === "major") {
+        out.severity = b.severity;
+      }
+      return out;
+    })
     .filter((b) => {
       if (mode === "en") {
         const origSpan = normalizeEnglishBugSpan(b.original);
@@ -621,11 +639,25 @@ const ESSAY_BASIC_STOPWORDS = new Set([
   "doing", "done", "each", "both", "such", "other", "well", "even", "over",
 ]);
 
-function computeEssayBandCap(userDraft, wordCount, bugsLen, taskType) {
+export function computeEssayBandCap(userDraft, wordCount, bugsOrCount, taskType) {
   const effectiveWords = Number(wordCount) > 0
     ? Number(wordCount)
     : String(userDraft || "").trim().split(/\s+/).filter(Boolean).length;
   const isEmail = taskType === "write_email";
+  let majorCount = 0;
+  let minorCount = 0;
+  if (Array.isArray(bugsOrCount)) {
+    for (const b of bugsOrCount) {
+      if (!b || typeof b !== "object") continue;
+      if (normalizeBugSeverity(b.severity, b.tag) === "minor") minorCount += 1;
+      else majorCount += 1;
+    }
+  } else {
+    const n = Math.max(0, Number(bugsOrCount) || 0);
+    majorCount = n;
+  }
+  const bugsLen = majorCount + minorCount;
+  const weightedBugs = majorCount * 1.0 + minorCount * 0.5;
   let cap = 6.0;
   const reasons = [];
 
@@ -637,20 +669,26 @@ function computeEssayBandCap(userDraft, wordCount, bugsLen, taskType) {
     reasons.push("篇幅偏短");
   }
 
-  if (bugsLen >= 4) {
+  if (weightedBugs >= 4.0) {
     cap = Math.min(cap, 3.5);
     reasons.push("硬伤较多");
-  } else if (bugsLen >= 2) {
+  } else if (weightedBugs >= 2.5) {
     cap = Math.min(cap, 4.0);
     reasons.push("存在多处语病");
-  } else if (bugsLen >= 1) {
+  } else if (weightedBugs >= 1.5) {
     cap = Math.min(cap, 4.5);
-    reasons.push("存在语法/搭配硬伤");
+    reasons.push("存在明显语法/搭配问题");
+  } else if (majorCount >= 1) {
+    cap = Math.min(cap, 5.0);
+    reasons.push("存在主要语法硬伤");
+  } else if (weightedBugs >= 0.5) {
+    cap = Math.min(cap, 5.5);
+    reasons.push("存在轻微瑕疵");
   }
 
   if (cap >= 5.5) {
     const minTargetWords = isEmail ? 80 : 100;
-    const minUniqueContent = isEmail ? 24 : 28;
+    const minUniqueContent = isEmail ? 20 : 24;
     const sentenceCount = String(userDraft || "")
       .split(/[.!?]+/)
       .filter((s) => s.trim().length > 0).length;
@@ -660,10 +698,10 @@ function computeEssayBandCap(userDraft, wordCount, bugsLen, taskType) {
     const diversity = contentWords.length > 0 ? uniqueCount / contentWords.length : 0;
     const meetsRichness =
       effectiveWords >= minTargetWords &&
-      bugsLen === 0 &&
+      majorCount === 0 &&
       sentenceCount >= 3 &&
       uniqueCount >= minUniqueContent &&
-      diversity >= 0.50;
+      diversity >= 0.42;
     if (!meetsRichness) {
       cap = Math.min(cap, 5.0);
       reasons.push("词汇/句式丰富度或篇幅未达 5.5 门槛");
@@ -726,7 +764,7 @@ export function normalizeGradeResult(raw, mode, userDraft = "", opts = {}) {
     band6Val = parseBand6(rawBand);
     cefrLevel = String(obj.cefr_level || "").trim() || cefrFromBand6(band6Val);
     if (band6Val !== null) {
-      const { cap, reasons } = computeEssayBandCap(userDraft, opts?.wordCount, bugs.length, taskType);
+      const { cap, reasons } = computeEssayBandCap(userDraft, opts?.wordCount, bugs, taskType);
       if (band6Val > cap) {
         band6Val = cap;
         rawBand = `${band6Val.toFixed(1)}/6.0`;

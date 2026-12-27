@@ -528,7 +528,7 @@
           }
         }
       }
-      saveJSON(streakKey, { count: streak, dates: sorted.slice(-90) });
+      saveJSON(streakKey, { count: streak, dates: sorted.slice(-365) });
       if (syncStreak) {
         syncToCloud({
           action: "set_streak_date",
@@ -613,7 +613,7 @@
         updateChecklistUI(true);
       });
     });
-    function pruneEphemeralStorage(keepDays = 14) {
+    function pruneEphemeralStorage(keepDays = 45) {
       const cutoff = addDays(RUN_DATE, -keepDays);
       const taskKeys = dailyChecks.map((cb) => cb.dataset.taskKey).filter(Boolean);
       const toRemove = [];
@@ -640,7 +640,7 @@
           }
         }
         if (datesChanged) {
-          saveJSON(streakKey, { count: streakData.count || 0, dates: Array.from(dateSet).sort().slice(-90) });
+          saveJSON(streakKey, { count: streakData.count || 0, dates: Array.from(dateSet).sort().slice(-365) });
         }
         toRemove.forEach(({ key, kind, dt }) => {
           localStorage.removeItem(key);
@@ -648,7 +648,7 @@
         });
       } catch (_) {}
     }
-    pruneEphemeralStorage(14);
+    pruneEphemeralStorage(45);
     updateChecklistUI(false);
 
     // Draft & bug checklist auto-save

@@ -15,6 +15,8 @@ from ..fallback_banks import (
     _JAPANESE_FALLBACK_BANK,
     _JP_BUILDER_FALLBACK_BY_WEEK,
     _JP_CLOZE_FALLBACK_BY_WEEK,
+    _JP_N3_BUILDER_FALLBACK,
+    _JP_N3_CLOZE_FALLBACK,
     _JP_N4_BUILDER_FALLBACK,
     _JP_N4_CLOZE_FALLBACK,
     _JP_N4_TRANSLATION_FALLBACK,
@@ -112,7 +114,8 @@ def fallback_study_pack(
     stage = resolve_jp_stage(japanese_level, japanese_week)
     week = int(stage["week"])
     tier = stage["tier"]
-    tier_key = "N4" if tier in ("N4", "N3") else "N5"
+    tier_key = tier if tier in ("N5", "N4", "N3") else "N5"
+    vr_tier_key = "N4" if tier in ("N4", "N3") else "N5"
     listening_mode = select_jp_listening_mode(run_date)
     reading_mode = select_jp_reading_mode(run_date)
     jp = copy.deepcopy(_JAPANESE_FALLBACK_BANK[jp_idx])
@@ -148,7 +151,11 @@ def fallback_study_pack(
             jp["jp_dialogue"]["questions"],
             seed=f"{run_date}-fb-jp-dlg",
         )
-    builder_pool = _JP_N4_BUILDER_FALLBACK if tier in ("N4", "N3") else _JP_BUILDER_FALLBACK_BY_WEEK.get(week, _JP_BUILDER_FALLBACK_BY_WEEK[1])
+    builder_pool = (
+        _JP_N3_BUILDER_FALLBACK
+        if tier == "N3"
+        else (_JP_N4_BUILDER_FALLBACK if tier == "N4" else _JP_BUILDER_FALLBACK_BY_WEEK.get(week, _JP_BUILDER_FALLBACK_BY_WEEK[1]))
+    )
     raw_fb_builder = _select_deduped_jp_pool_items(
         builder_pool,
         3,
@@ -160,7 +167,11 @@ def fallback_study_pack(
     for item in jp["jp_builder"]:
         cn, jp_txt, cas = _jp_section_text_triple("jp_builder", item)
         used_refs.append({"cn_prompt": cn, "polite_jp": jp_txt, "casual_jp": cas})
-    cloze_pool = _JP_N4_CLOZE_FALLBACK if tier in ("N4", "N3") else _JP_CLOZE_FALLBACK_BY_WEEK.get(week, _JP_CLOZE_FALLBACK_BY_WEEK[1])
+    cloze_pool = (
+        _JP_N3_CLOZE_FALLBACK
+        if tier == "N3"
+        else (_JP_N4_CLOZE_FALLBACK if tier == "N4" else _JP_CLOZE_FALLBACK_BY_WEEK.get(week, _JP_CLOZE_FALLBACK_BY_WEEK[1]))
+    )
     raw_fb_cloze = _select_deduped_jp_pool_items(
         cloze_pool,
         3,
@@ -178,14 +189,14 @@ def fallback_study_pack(
     )
     jp["jp_vocab"] = _normalize_jp_vocab(
         None,
-        _JP_VOCAB_FALLBACK_BY_TIER[tier_key],
+        _JP_VOCAB_FALLBACK_BY_TIER[vr_tier_key],
         f"{run_date}-fb-vocab",
         stage=stage,
         recent_vocab_history=recent_jp_vocab_history,
     )
     jp["jp_reading"] = _normalize_jp_reading(
         None,
-        _JP_READING_FALLBACK_BY_TIER[tier_key],
+        _JP_READING_FALLBACK_BY_TIER[vr_tier_key],
         f"{run_date}-fb-reading",
         expected_mode=reading_mode,
         stage=stage,

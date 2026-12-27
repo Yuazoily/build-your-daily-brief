@@ -1016,3 +1016,40 @@ class PlaywrightE2ETests(unittest.TestCase):
             self.assertIn("daily-brief::jp::vocab", tsv_text)
             self.assertIn("daily-brief::en::quote", tsv_text)
             self.assertIn("daily-brief::jp::writing", tsv_text)
+
+    def test_phase2_jp_readiness_upgrade_copy_button(self) -> None:
+        with self._open_page(width=1440, height=900) as page:
+            # Seed 7 days of N5-W1 jp_metrics meeting readiness threshold (7 days, >=25 items, >=80% acc)
+            page.evaluate(
+                """(demoDate) => {
+                    const base = new Date(demoDate + 'T00:00:00Z');
+                    const rows = [];
+                    for (let i = 0; i < 7; i++) {
+                        const dt = new Date(base.getTime() - i * 86400000).toISOString().slice(0, 10);
+                        rows.push({
+                            date: dt,
+                            metrics: {
+                                stage_key: 'N5-W1',
+                                vocab: { done: 4, correct: 4, total: 4 },
+                                reading: { done: 2, correct: 2, total: 2 },
+                            }
+                        });
+                    }
+                    localStorage.setItem('db_jp_metrics_history_v1', JSON.stringify(rows));
+                }""",
+                DEMO_DATE,
+            )
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            banner = page.locator("#jp-readiness-banner")
+            banner.wait_for(state="visible", timeout=3000)
+            copy_btn = page.locator("#jp-copy-upgrade-config")
+            copy_btn.wait_for(state="visible", timeout=3000)
+            self.assertEqual(copy_btn.inner_text().strip(), "复制升档配置")
+            copy_btn.click()
+            # In headless Chromium without clipboard permissions, fallback execCommand copies or shows exact snippet
+            btn_text = copy_btn.inner_text().strip()
+            self.assertTrue(
+                btn_text == "已复制 config.json 片段 ✓" or '"japanese_level": "N5-starter"' in btn_text,
+                f"Unexpected copy button state: {btn_text}",
+            )

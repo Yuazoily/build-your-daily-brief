@@ -1203,7 +1203,45 @@
           el.hidden = true;
         });
         el.appendChild(txt);
-        el.appendChild(closeBtn);
+        const actionsWrap = document.createElement("div");
+        actionsWrap.className = "action-row";
+        actionsWrap.style.marginTop = "0";
+        const nextLevel = String(JP_STAGE.next_stage_level || "").trim();
+        const nextWeek = Number(JP_STAGE.next_stage_week || 0);
+        if (nextLbl && nextLevel) {
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "tool-toggle";
+          copyBtn.id = "jp-copy-upgrade-config";
+          copyBtn.textContent = "复制升档配置";
+          copyBtn.addEventListener("click", async () => {
+            const snippet = `"japanese_level": "${nextLevel}",\n"japanese_week": ${nextWeek || 4}`;
+            let copied = false;
+            try {
+              if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                await navigator.clipboard.writeText(snippet);
+                copied = true;
+              }
+            } catch (_) {}
+            if (!copied) {
+              try {
+                const ta = document.createElement("textarea");
+                ta.value = snippet;
+                ta.setAttribute("readonly", "");
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                copied = Boolean(document.execCommand && document.execCommand("copy"));
+                ta.remove();
+              } catch (_) {}
+            }
+            copyBtn.textContent = copied ? "已复制 config.json 片段 ✓" : snippet;
+          });
+          actionsWrap.appendChild(copyBtn);
+        }
+        actionsWrap.appendChild(closeBtn);
+        el.appendChild(actionsWrap);
         el.classList.add("is-ready");
         el.hidden = false;
       } else if (totalDone > 0) {

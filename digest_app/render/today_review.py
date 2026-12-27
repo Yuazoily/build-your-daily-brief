@@ -282,7 +282,7 @@ def _review_panel_html(run_date: str) -> str:
       <div class="backup-bar">
         <div class="backup-info">
           <strong>数据防丢、双端迁移与 Anki 导出</strong>
-          <span>日常做题临时缓存每 14 天自动清理；FSRS 复习记录与打卡长期保留。</span>
+          <span>日常做题临时缓存每 45 天自动清理；FSRS 复习记录与打卡长期保留。</span>
         </div>
         <div class="action-row" style="margin-top:0;">
           <button class="tool-toggle" type="button" id="check-review-duplicates">检测重复旧卡</button>

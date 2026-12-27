@@ -2045,6 +2045,26 @@ button.para-ref-badge { cursor: pointer; }
   font-weight: 600;
   border: 1px solid var(--err-border);
 }
+.grade-bug-severity {
+  display: inline-block;
+  margin-left: 6px;
+  margin-bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.grade-bug-severity.is-minor {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-ink);
+}
+.grade-bug-severity.is-major {
+  background: var(--err-bg);
+  border-color: var(--err-border);
+  color: var(--err-ink);
+}
 .grade-bug-diff { margin: 3px 0; font-weight: 600; }
 .grade-del { color: var(--err-ink); text-decoration: line-through; margin-right: 6px; }
 .grade-fix { color: var(--ok-ink); }

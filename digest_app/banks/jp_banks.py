@@ -1146,6 +1146,8 @@ JAPANESE_STAGE_SPECS: dict[str, dict[str, Any]] = {
         ),
         "reading_char_range": (120, 180),
         "next_stage_label": "JLPT N3 · 进阶过渡档",
+        "next_stage_level": "N3",
+        "next_stage_week": 4,
         "readiness_min_days": 10,
         "readiness_min_acc": 0.80,
         "readiness_min_items": 30,
@@ -1162,6 +1164,8 @@ JAPANESE_STAGE_SPECS: dict[str, dict[str, Any]] = {
         ),
         "reading_char_range": (180, 240),
         "next_stage_label": "",
+        "next_stage_level": "",
+        "next_stage_week": 0,
         "readiness_min_days": 10,
         "readiness_min_acc": 0.80,
         "readiness_min_items": 30,
@@ -1178,11 +1182,14 @@ def resolve_jp_stage(japanese_level: str = "N5-starter", japanese_week: int = 1)
         return dict(JAPANESE_STAGE_SPECS["N4"])
     week = min(4, max(1, int(japanese_week or 1)))
     cur = JAPANESE_WEEK_CURRICULUM[week]
-    next_label = (
-        JAPANESE_WEEK_CURRICULUM[week + 1]["label"]
-        if week < 4
-        else JAPANESE_STAGE_SPECS["N4"]["label"]
-    )
+    if week < 4:
+        next_label = JAPANESE_WEEK_CURRICULUM[week + 1]["label"]
+        next_level = "N5-starter"
+        next_week = week + 1
+    else:
+        next_label = JAPANESE_STAGE_SPECS["N4"]["label"]
+        next_level = "N4"
+        next_week = 4
     return {
         "tier": "N5",
         "week": week,
@@ -1192,6 +1199,8 @@ def resolve_jp_stage(japanese_level: str = "N5-starter", japanese_week: int = 1)
         "prompt_rule": cur["prompt_rule"],
         "reading_char_range": (80, 120),
         "next_stage_label": next_label,
+        "next_stage_level": next_level,
+        "next_stage_week": next_week,
         "readiness_min_days": 7,
         "readiness_min_acc": 0.80,
         "readiness_min_items": 25,
@@ -2829,6 +2838,68 @@ _JP_QUICK_RESPONSE_FALLBACK_BY_TIER: dict[str, list[dict[str, Any]]] = {
             "explanation_cn": "答应帮对方讲解并追问难点：「いいですよ。どこが分かりませんか」。",
         },
     ],
+    "N3": [
+        {
+            "speaker_gender": "female",
+            "prompt_jp": "せっかく予約したのに、店が臨時休業だったんですって。",
+            "prompt_kana": "せっかく よやくしたのに、みせが りんじきゅうぎょうだったんですって。",
+            "prompt_cn": "听说好不容易预约好了，结果店临时休息了。",
+            "options": ["えっ、本当ですか。じゃあ別の店を探しましょうか。", "よかったですね、また行ってみます。", "それは知りませんでした。ありがとうございます。"],
+            "options_kana": ["えっ、ほんとうですか。じゃあ べつの みせを さがしましょうか。", "よかったですね、また いってみます。", "それは しりませんでした。ありがとうございます。"],
+            "answer_index": 0,
+            "explanation_cn": "听到令人扫兴的突发状况，先表惊讶再提替代方案最自然。",
+        },
+        {
+            "speaker_gender": "male",
+            "prompt_jp": "提出の締め切り、金曜日まで延ばしていただけませんか。",
+            "prompt_kana": "ていしゅつの しめきり、きんようびまで のばして いただけませんか。",
+            "prompt_cn": "提交截止日期能不能麻烦延期到周五？",
+            "options": ["事情は分かりましたが、木曜日の夕方までにしてください。", "はい、もう提出しておきましたよ。", "いいえ、先週の金曜日に終わりました。"],
+            "options_kana": ["じじょうは わかりましたが、もくようびの ゆうがたまでに してください。", "はい、もう ていしゅつして おきましたよ。", "いいえ、せんしゅうの きんようびに おわりました。"],
+            "answer_index": 0,
+            "explanation_cn": "面对延期请求，折中答复并明确新期限「木曜日の夕方までにしてください」。",
+        },
+        {
+            "speaker_gender": "female",
+            "prompt_jp": "最近、なかなか寝つけないんですけど、何かいい方法ありますか。",
+            "prompt_kana": "さいきん、なかなか ねつけないんですけど、なにか いい ほうほう ありますか。",
+            "prompt_cn": "最近一直很难入睡，有什么好办法吗？",
+            "options": ["寝る一時間前にスマホを見ないようにするといいですよ。", "じゃあ、もっと遅くまで起きてみましょう。", "そうですか、よく眠れてよかったですね。"],
+            "options_kana": ["ねる いちじかんまえに すまほを みないように すると いいですよ。", "じゃあ、もっと おそくまで おきてみましょう。", "そうですか、よく ねむれて よかったですね。"],
+            "answer_index": 0,
+            "explanation_cn": "用「〜ようにするといい」给出改善作息的实用建议。",
+        },
+        {
+            "speaker_gender": "male",
+            "prompt_jp": "今回のプレゼン、先輩のおかげでうまくいきました。",
+            "prompt_kana": "こんかいの ぷれぜん、せんぱいの おかげで うまく いきました。",
+            "prompt_cn": "这次演讲多亏了前辈才进行得这么顺利。",
+            "options": ["いいえ、あなたが一生懸命準備した結果ですよ。", "すみません、失敗してしまって。", "じゃあ、次回はやめておきましょう。"],
+            "options_kana": ["いいえ、あなたが いっしょうけんめい じゅんびした けっかですよ。", "すみません、しっぱいして しまって。", "じゃあ、じかいは やめておきましょう。"],
+            "answer_index": 0,
+            "explanation_cn": "回应「〜のおかげで」的感谢，谦虚肯定对方的努力最符合职场/校园礼仪。",
+        },
+        {
+            "speaker_gender": "female",
+            "prompt_jp": "あの映画、評判ほど面白くなかったわけじゃないですよね。",
+            "prompt_kana": "あの えいが、ひょうばんほど おもしろくなかった わけじゃないですよね。",
+            "prompt_cn": "那部电影也不是像评论说的那么没意思吧？",
+            "options": ["ええ、後半の展開はけっこう見ごたえがありました。", "はい、私もまだ予約していません。", "いいえ、映画館には行っていないはずです。"],
+            "options_kana": ["ええ、こうはんの てんかいは けっこう みごたえが ありました。", "はい、わたしも まだ よやくして いません。", "いいえ、えいがかんには いっていない はずです。"],
+            "answer_index": 0,
+            "explanation_cn": "顺着部分否定「〜わけではない」评价亮点「後半の展開は見ごたえがあった」。",
+        },
+        {
+            "speaker_gender": "male",
+            "prompt_jp": "すみません、この件についてもう少し確認させてください。",
+            "prompt_kana": "すみません、このけんに ついて もうすこし かくにんさせて ください。",
+            "prompt_cn": "不好意思，关于这件事请让我再确认一下。",
+            "options": ["どうぞ、ご不明な点があればいつでも聞いてください。", "いいえ、もう確認しなくても終わりましたよ。", "はい、今すぐ出発しなければなりません。"],
+            "options_kana": ["どうぞ、ごふめいな てんが あれば いつでも きいてください。", "いいえ、もう かくにんしなくても おわりましたよ。", "はい、いますぐ しゅっぱつしなければ なりません。"],
+            "answer_index": 0,
+            "explanation_cn": "回应确认请求，使用敬体礼貌接纳「どうぞ、ご不明な点があれば……」。",
+        },
+    ],
 }
 
 
@@ -2997,6 +3068,119 @@ _JP_N4_CLOZE_FALLBACK: list[dict[str, Any]] = [
         "template_jp": "この本は漢字が少なくて、読み___です。",
         "blanks": [
             {"options": ["やすい", "にくい", "すぎ", "ながら"], "answer": "やすい", "image_tip_cn": "汉字少所以“容易读”，用「読みやすい」"},
+        ],
+    },
+]
+
+
+_JP_N3_BUILDER_FALLBACK: list[dict[str, Any]] = [
+    {
+        "cn_prompt": "趁现在还记得清楚，我想先把实验步骤整理出来。",
+        "prefix_jp": "記憶が",
+        "chunks": ["新しい", "うちに、", "実験の", "手順を"],
+        "suffix_jp": "まとめておきたいです。",
+        "star_index": 1,
+        "accepted_orders": [],
+        "valid_orders_note_cn": "「新しいうちに、」构成时间状语从句，后接宾语「実験の手順を」。",
+        "grammar_tip_cn": "N3「〜うちに」表示趁某状态尚未消失之前抓紧行动。",
+    },
+    {
+        "cn_prompt": "我并不是讨厌团队合作，只是需要独自思考的时间。",
+        "prefix_jp": "協力が",
+        "chunks": ["嫌いな", "わけでは", "ないが、", "一人で"],
+        "suffix_jp": "考える時間も必要です。",
+        "star_index": 1,
+        "accepted_orders": [],
+        "valid_orders_note_cn": "部分否定「嫌いなわけではないが、」固定接在「協力が」之后。",
+        "grammar_tip_cn": "N3「〜わけではない」表示“并非……/并不是……”。",
+    },
+    {
+        "cn_prompt": "多亏了导师的耐心指导，论文终于顺利通过了。",
+        "prefix_jp": "先生の",
+        "chunks": ["丁寧な", "指導の", "おかげで、", "論文が"],
+        "suffix_jp": "無事通りました。",
+        "star_index": 2,
+        "accepted_orders": [],
+        "valid_orders_note_cn": "「丁寧な」「指導の」「おかげで、」修饰积极原因，引出结果「論文が」。",
+        "grammar_tip_cn": "N3「〜のおかげで」专门用于感谢积极结果的成因。",
+    },
+    {
+        "cn_prompt": "我坚持每天晚上睡前花二十分钟背单词。",
+        "prefix_jp": "毎晩",
+        "chunks": ["寝る前に", "二十分", "単語を", "覚える"],
+        "suffix_jp": "ことにしています。",
+        "star_index": 2,
+        "swappable_groups": [["寝る前に", "二十分"]],
+        "accepted_orders": [
+            ["二十分", "寝る前に", "単語を", "覚える"],
+        ],
+        "valid_orders_note_cn": "时间状语「寝る前に」与时长「二十分」可互换，宾语「単語を」紧贴动词「覚える」。",
+        "grammar_tip_cn": "N3「〜ことにしている」表达个人主动坚持的习惯。",
+    },
+    {
+        "cn_prompt": "和去年夏天相比，今年八月的气温凉爽了不少。",
+        "prefix_jp": "去年の",
+        "chunks": ["夏に", "比べて、", "今年は", "かなり"],
+        "suffix_jp": "過ごしやすいです。",
+        "star_index": 1,
+        "accepted_orders": [],
+        "valid_orders_note_cn": "对比结构「夏に比べて、」领起前半句，后接评价「今年はかなり」。",
+        "grammar_tip_cn": "N3「〜に比べて」表示“与……相比”。",
+    },
+    {
+        "cn_prompt": "那个新工具不仅速度更快，而且操作也非常简单。",
+        "prefix_jp": "新機能は",
+        "chunks": ["速い", "ばかりで", "なく、", "操作も"],
+        "suffix_jp": "とても分かりやすいです。",
+        "star_index": 1,
+        "accepted_orders": [],
+        "valid_orders_note_cn": "递进结构「速いばかりでなく、」后接「操作も」。",
+        "grammar_tip_cn": "N3「〜ばかりでなく」表示“不仅……而且……”。",
+    },
+]
+
+
+_JP_N3_CLOZE_FALLBACK: list[dict[str, Any]] = [
+    {
+        "cn_prompt": "趁天还没黑，我们赶紧往车站走吧。",
+        "template_jp": "暗くならない___、駅へ向かいましょう。",
+        "blanks": [
+            {"options": ["うちに", "おかげで", "かわりに", "せいで"], "answer": "うちに", "image_tip_cn": "「〜ないうちに」表示“趁还没……”"},
+        ],
+    },
+    {
+        "cn_prompt": "多亏你提前提醒，我才没错过末班车。",
+        "template_jp": "事前に教えてくれた___、終電に間に合いました。",
+        "blanks": [
+            {"options": ["おかげで", "せいで", "くせに", "はずで"], "answer": "おかげで", "image_tip_cn": "积极结果（赶上末班车）的原因用「おかげで」"},
+        ],
+    },
+    {
+        "cn_prompt": "我并不是不愿意帮忙，只是今天日程确实排满了。",
+        "template_jp": "手伝いたくない___、今日は予定がいっぱいなのです。",
+        "blanks": [
+            {"options": ["わけではない", "にちがいない", "しかない", "はずがない"], "answer": "わけではない", "image_tip_cn": "「〜わけではない」表示部分否定“并非……”"},
+        ],
+    },
+    {
+        "cn_prompt": "和往年相比，今年申请奖学金的学生明显增多了。",
+        "template_jp": "例年___、今年は奨学金の応募者が増えています。",
+        "blanks": [
+            {"options": ["に比べて", "に対して", "について", "にとって"], "answer": "に比べて", "image_tip_cn": "两者比较差异时使用「〜に比べて」"},
+        ],
+    },
+    {
+        "cn_prompt": "为了健康，我规定自己每天至少步行六千步。",
+        "template_jp": "健康のため、毎日六千歩は歩く___。",
+        "blanks": [
+            {"options": ["ことにしている", "ことになっている", "ばかりでなく", "わけがない"], "answer": "ことにしている", "image_tip_cn": "个人坚持的习惯用「〜ことにしている」"},
+        ],
+    },
+    {
+        "cn_prompt": "这个软件不仅免费，而且没有广告干扰。",
+        "template_jp": "このアプリは無料の___、広告もありません。",
+        "blanks": [
+            {"options": ["ばかりでなく", "にもかかわらず", "ものの", "ところを"], "answer": "ばかりでなく", "image_tip_cn": "前后递进叠加优点用「〜ばかりでなく」"},
         ],
     },
 ]

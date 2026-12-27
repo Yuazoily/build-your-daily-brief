@@ -655,6 +655,8 @@ class SiteRenderingTests(unittest.TestCase):
             self.assertIn(f'data-review-filter="{fkey}"', review_html)
         self.assertIn('id="review-dedupe-banner"', review_html)
         self.assertIn('id="check-review-duplicates"', review_html)
+        self.assertIn("每 45 天自动清理", review_html)
+        self.assertNotIn("每 14 天自动清理", review_html)
 
         # Dynamic counts derive from study_pack and fall back cleanly without hardcoded numbers
         empty_tasks = dict(build_daily_tasks({}, external_tasks=custom_ext))

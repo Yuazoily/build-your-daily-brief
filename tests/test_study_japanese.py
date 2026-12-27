@@ -1838,6 +1838,57 @@ console.log("JP_DRILL_DEDUPE_OK");
         self.assertEqual(len(n4_pack["jp_vocab"]), 4)
         self.assertIn(n4_pack["jp_reading"]["body_jp"], [r["body_jp"] for r in _JP_READING_FALLBACK_BY_TIER["N4"]])
 
+        # 6) N3 dedicated fallback pools & stage upgrade metadata
+        from digest_app.fallback_banks import (
+            _JP_N3_BUILDER_FALLBACK,
+            _JP_N3_CLOZE_FALLBACK,
+            resolve_jp_stage,
+        )
+
+        self.assertGreaterEqual(len(_JP_N3_BUILDER_FALLBACK), 6)
+        self.assertGreaterEqual(len(_JP_N3_CLOZE_FALLBACK), 6)
+        self.assertGreaterEqual(len(_JP_QUICK_RESPONSE_FALLBACK_BY_TIER["N3"]), 4)
+        for b in _JP_N3_BUILDER_FALLBACK:
+            self.assertEqual(len(b["chunks"]), 4)
+            self.assertTrue(all(_is_valid_jlpt_chunk(c) for c in b["chunks"]))
+        for c in _JP_N3_CLOZE_FALLBACK:
+            for bl in c["blanks"]:
+                self.assertIn(bl["answer"], bl["options"])
+                self.assertEqual(len(set(bl["options"])), 4)
+        n3_all = [
+            ("n3_bu", *_jp_section_text_triple("jp_builder", b)[:2]) for b in _JP_N3_BUILDER_FALLBACK
+        ] + [
+            ("n3_cl", *_jp_section_text_triple("jp_particle_cloze", c)[:2]) for c in _JP_N3_CLOZE_FALLBACK
+        ]
+        for i in range(len(n3_all)):
+            for j in range(i + 1, len(n3_all)):
+                self.assertFalse(_is_jp_near_duplicate(n3_all[i][1], n3_all[i][2], n3_all[j][1], n3_all[j][2]))
+
+        n3_pack = fallback_study_pack("2026-12-27", "N3", japanese_week=4)
+        self.assertEqual(n3_pack["jp_stage"]["tier"], "N3")
+        n3_builder_cn = {b["cn_prompt"] for b in _JP_N3_BUILDER_FALLBACK}
+        n3_cloze_cn = {c["cn_prompt"] for c in _JP_N3_CLOZE_FALLBACK}
+        n3_qr_prompts = {q["prompt_jp"] for q in _JP_QUICK_RESPONSE_FALLBACK_BY_TIER["N3"]}
+        self.assertTrue(all(b["cn_prompt"] in n3_builder_cn for b in n3_pack["jp_builder"]))
+        self.assertTrue(all(c["cn_prompt"] in n3_cloze_cn for c in n3_pack["jp_particle_cloze"]))
+        self.assertTrue(all(q["prompt_jp"] in n3_qr_prompts for q in n3_pack["jp_quick_response"]))
+        self.assertEqual(len(n3_pack["jp_vocab"]), 4)
+        self.assertIn(n3_pack["jp_reading"]["body_jp"], [r["body_jp"] for r in _JP_READING_FALLBACK_BY_TIER["N4"]])
+
+        # resolve_jp_stage exposes next_stage_level / next_stage_week cleanly
+        st_w1 = resolve_jp_stage("N5-starter", 1)
+        self.assertEqual(st_w1["next_stage_level"], "N5-starter")
+        self.assertEqual(st_w1["next_stage_week"], 2)
+        st_w4 = resolve_jp_stage("N5-starter", 4)
+        self.assertEqual(st_w4["next_stage_level"], "N4")
+        self.assertEqual(st_w4["next_stage_week"], 4)
+        st_n4 = resolve_jp_stage("N4", 4)
+        self.assertEqual(st_n4["next_stage_level"], "N3")
+        self.assertEqual(st_n4["next_stage_week"], 4)
+        st_n3 = resolve_jp_stage("N3", 4)
+        self.assertEqual(st_n3["next_stage_level"], "")
+        self.assertEqual(st_n3["next_stage_week"], 0)
+
     def test_jp_shinjitai_sanitizer_and_lang_ja_markup(self) -> None:
         from digest_app.ai_study import _normalize_jp_shinjitai, _normalize_japanese_pack
         from digest_app.fallback_banks import _JP_READING_FALLBACK_BY_TIER, _JP_VOCAB_FALLBACK_BY_TIER

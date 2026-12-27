@@ -2151,3 +2151,26 @@ test("findNearDuplicateReviewCards & dedupeNearDuplicateReviewCards preserve str
   assert.equal(byId.get("en_trans_1").archived, false);
   assert.equal(byId.get("jp_atomic_1").archived, false);
 });
+
+test("en_metrics weak-item caps retain up to 50 unique entries across wrong_tags, wrong_words, and red_words", () => {
+  const tagsA = Array.from({ length: 30 }, (_, i) => `[Tag${i}]`);
+  const tagsB = Array.from({ length: 30 }, (_, i) => `[Tag${i + 20}]`);
+  const words = Array.from({ length: 55 }, (_, i) => `word${i}`);
+  const merged = mergeDailyProgress(
+    "en_metrics",
+    {
+      reading: { done: 4, correct: 0, total: 4, wrong_tags: tagsA },
+      cw: { done: 10, correct: 0, total: 10, wrong_words: words.slice(0, 35) },
+      speaking: { band: 3.5, pron_score: 60, red_words: words.slice(0, 30) },
+    },
+    {
+      reading: { done: 4, correct: 0, total: 4, wrong_tags: tagsB },
+      cw: { done: 10, correct: 0, total: 10, wrong_words: words.slice(30) },
+      speaking: { band: 4.0, pron_score: 70, red_words: words.slice(25) },
+    }
+  );
+  assert.equal(merged.reading.wrong_tags.length, 50);
+  assert.equal(merged.cw.wrong_words.length, 50);
+  assert.equal(merged.speaking.red_words.length, 50);
+  assert.equal(merged.cw.wrong_words[49], "word54");
+});

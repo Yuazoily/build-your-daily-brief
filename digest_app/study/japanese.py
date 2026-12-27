@@ -16,6 +16,8 @@ from ..fallback_banks import (
     _JAPANESE_FALLBACK_BANK,
     _JP_BUILDER_FALLBACK_BY_WEEK,
     _JP_CLOZE_FALLBACK_BY_WEEK,
+    _JP_N3_BUILDER_FALLBACK,
+    _JP_N3_CLOZE_FALLBACK,
     _JP_N4_BUILDER_FALLBACK,
     _JP_N4_CLOZE_FALLBACK,
     _JP_N4_TRANSLATION_FALLBACK,
@@ -1935,13 +1937,17 @@ def _normalize_japanese_pack(
     repair_fn: Callable[[str], Any] | None = None,
 ) -> dict[str, Any]:
     stage = resolve_jp_stage(japanese_level, japanese_week)
-    tier_key = "N4" if stage["tier"] in ("N4", "N3") else "N5"
+    tier_key = stage["tier"] if stage["tier"] in ("N5", "N4", "N3") else "N5"
     listening_mode = str(fallback.get("jp_listening_mode") or select_jp_listening_mode(run_date or str(fallback.get("date", ""))))
     fb_builder = fallback.get("jp_builder") or (
-        _JP_N4_BUILDER_FALLBACK if tier_key == "N4" else _JP_BUILDER_FALLBACK_BY_WEEK.get(japanese_week, _JP_BUILDER_FALLBACK_BY_WEEK[1])
+        _JP_N3_BUILDER_FALLBACK
+        if tier_key == "N3"
+        else (_JP_N4_BUILDER_FALLBACK if tier_key == "N4" else _JP_BUILDER_FALLBACK_BY_WEEK.get(japanese_week, _JP_BUILDER_FALLBACK_BY_WEEK[1]))
     )
     fb_cloze = fallback.get("jp_particle_cloze") or (
-        _JP_N4_CLOZE_FALLBACK if tier_key == "N4" else _JP_CLOZE_FALLBACK_BY_WEEK.get(japanese_week, _JP_CLOZE_FALLBACK_BY_WEEK[1])
+        _JP_N3_CLOZE_FALLBACK
+        if tier_key == "N3"
+        else (_JP_N4_CLOZE_FALLBACK if tier_key == "N4" else _JP_CLOZE_FALLBACK_BY_WEEK.get(japanese_week, _JP_CLOZE_FALLBACK_BY_WEEK[1]))
     )
     fb_qr = fallback.get("jp_quick_response") or _JP_QUICK_RESPONSE_FALLBACK_BY_TIER[tier_key]
     if not isinstance(raw, dict):
@@ -2223,9 +2229,13 @@ def _normalize_japanese_pack(
             trans_out = fallback["jp_translation"]
 
     full_builder_pool = (
-        list(_JP_N4_BUILDER_FALLBACK) + list(_JP_BUILDER_FALLBACK_BY_WEEK[4])
-        if tier_key == "N4"
-        else list(_JP_BUILDER_FALLBACK_BY_WEEK.get(japanese_week, _JP_BUILDER_FALLBACK_BY_WEEK[1]))
+        list(_JP_N3_BUILDER_FALLBACK) + list(_JP_N4_BUILDER_FALLBACK)
+        if tier_key == "N3"
+        else (
+            list(_JP_N4_BUILDER_FALLBACK) + list(_JP_BUILDER_FALLBACK_BY_WEEK[4])
+            if tier_key == "N4"
+            else list(_JP_BUILDER_FALLBACK_BY_WEEK.get(japanese_week, _JP_BUILDER_FALLBACK_BY_WEEK[1]))
+        )
     )
     if fb_builder:
         for item in fb_builder:
@@ -2254,9 +2264,13 @@ def _normalize_japanese_pack(
         builder_out = _assign_jlpt_builder_options(builder_out, f"{effective_seed}-jp-builder")
 
     full_cloze_pool = (
-        list(_JP_N4_CLOZE_FALLBACK) + list(_JP_CLOZE_FALLBACK_BY_WEEK[4])
-        if tier_key == "N4"
-        else list(_JP_CLOZE_FALLBACK_BY_WEEK.get(japanese_week, _JP_CLOZE_FALLBACK_BY_WEEK[1]))
+        list(_JP_N3_CLOZE_FALLBACK) + list(_JP_N4_CLOZE_FALLBACK)
+        if tier_key == "N3"
+        else (
+            list(_JP_N4_CLOZE_FALLBACK) + list(_JP_CLOZE_FALLBACK_BY_WEEK[4])
+            if tier_key == "N4"
+            else list(_JP_CLOZE_FALLBACK_BY_WEEK.get(japanese_week, _JP_CLOZE_FALLBACK_BY_WEEK[1]))
+        )
     )
     for item in fb_cloze:
         if item not in full_cloze_pool:
