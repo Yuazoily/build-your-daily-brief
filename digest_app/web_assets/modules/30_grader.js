@@ -609,9 +609,87 @@
           });
           recordJpMetricsPatch({ [secKey]: { done: doneN, correct: okN, total: allCards.length } });
         }
+        if (quizId === "jp_voca" && chosen !== correctIdx && typeof upsertStudyHistory === "function") {
+          const stemEl = card.querySelector(".quiz-q");
+          const correctBtn = card.querySelector(`.quiz-option[data-opt-index="${correctIdx}"]`);
+          const expEl = card.querySelector(".quiz-feedback .muted-note");
+          const stemText = (stemEl?.textContent || "").trim();
+          const refText = (correctBtn?.textContent || "").replace(/^[A-D]\s+/, "").trim();
+          upsertStudyHistory({
+            id: `jp_vocab_${RUN_DATE}_${qIdx}`,
+            kind: "jp",
+            card_type: "atomic",
+            sub_kind: "jp_vocab",
+            source_date: RUN_DATE,
+            prompt: stemText,
+            reference: refText,
+            hint_note: (expEl?.textContent || "").trim(),
+            japanese_week: JAPANESE_WEEK,
+            japanese_level: JAPANESE_LEVEL,
+            completed_date: RUN_DATE,
+            next_review_date: addDays(RUN_DATE, 1),
+            interval_days: 1,
+            passed_count: 0,
+          });
+          if (typeof renderReviewQueue === "function") renderReviewQueue();
+        }
       }
       updateQuizScore(quizId, persist);
     }
+    function extractQuoteEvidence(btn) {
+      const explicit = String(btn.dataset.quoteRef || "").trim();
+      if (explicit) return explicit;
+      const card = btn.closest(".quiz-card");
+      const paraNum = String(btn.dataset.quotePara || "").trim();
+      if (paraNum) {
+        const paraEl = document.getElementById(`reading-para-${paraNum}`);
+        if (paraEl) {
+          const rawPara = String(paraEl.textContent || "").replace(/^P\d+\s*/, "").trim();
+          const sentences = rawPara.match(/[^.!?。！？]+[.!?。！？]?/g) || [rawPara];
+          const firstSent = sentences.map((s) => s.trim()).filter(Boolean)[0] || rawPara;
+          return firstSent.slice(0, 260);
+        }
+      }
+      if (card) {
+        const tLine = card.querySelector(".quiz-item-transcript .transcript-text p");
+        if (tLine && tLine.textContent) return tLine.textContent.trim().slice(0, 260);
+      }
+      return String(btn.dataset.quoteNote || "").trim().slice(0, 260);
+    }
+    document.querySelectorAll(".quote-bookmark-btn[data-quote-id]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (typeof upsertStudyHistory !== "function") return;
+        const kind = btn.dataset.quoteKind === "jp" ? "jp" : "en";
+        const subKind = btn.dataset.quoteSubKind || (kind === "jp" ? "jp_quote" : "en_quote");
+        const qId = `${subKind}_${RUN_DATE}_${btn.dataset.quoteId}`;
+        const refText = extractQuoteEvidence(btn);
+        const noteText = String(btn.dataset.quoteNote || "").trim();
+        const promptLabel = String(btn.dataset.quotePrompt || (kind === "jp" ? "定位句" : "Evidence Quote")).trim();
+        const entry = {
+          id: qId,
+          kind,
+          card_type: "atomic",
+          sub_kind: subKind,
+          source_date: RUN_DATE,
+          prompt: promptLabel,
+          reference: refText || noteText,
+          hint_note: refText && noteText && refText !== noteText ? noteText : "",
+          completed_date: RUN_DATE,
+          next_review_date: addDays(RUN_DATE, 1),
+          interval_days: 1,
+          passed_count: 0,
+        };
+        if (kind === "jp") {
+          entry.japanese_week = JAPANESE_WEEK;
+          entry.japanese_level = JAPANESE_LEVEL;
+        }
+        upsertStudyHistory(entry);
+        btn.classList.add("is-saved");
+        btn.textContent = "已加入复习 ✓";
+        if (typeof renderReviewQueue === "function") renderReviewQueue();
+      });
+    });
     document.querySelectorAll(".quiz-option").forEach((btn) => {
       const id = `${btn.dataset.quizId}-${btn.dataset.qIndex}`;
       if (savedQuiz[id] !== undefined && Number(btn.dataset.optIndex) === Number(savedQuiz[id])) {

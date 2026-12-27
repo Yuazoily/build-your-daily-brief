@@ -618,6 +618,51 @@ class SiteRenderingTests(unittest.TestCase):
         self.assertIn(f"今日进度 0 / {total}", html)
         self.assertIn('data-task-key="en_speaking"', html)
         self.assertNotIn('data-tab="speaking"', html)
+
+    def test_phase1_review_filter_quote_bookmark_and_config_external_tasks(self) -> None:
+        from digest_app.render.today_review import build_daily_tasks, _review_panel_html
+
+        pack = fallback_study_pack("2026-12-27", "N5-starter", japanese_week=1)
+        custom_ext = {
+            "en_vocab": {
+                "label": "Custom Vocab 30",
+                "title": "Custom Vocab 30",
+                "desc": "Finish custom vocab deck.",
+            },
+            "jp_vocab": {
+                "label": "Custom JP 10",
+                "title": "Custom JP 10",
+                "desc": "Finish custom JP deck.",
+            },
+        }
+        with tempfile.TemporaryDirectory() as td:
+            html = write_local_site(
+                Path(td),
+                "site",
+                "2026-12-27",
+                [],
+                None,
+                None,
+                study_pack=pack,
+                external_tasks=custom_ext,
+            ).read_text(encoding="utf-8")
+        self.assertIn("Custom Vocab 30", html)
+        self.assertIn("Custom JP 10", html)
+        self.assertIn("Finish custom vocab deck.", html)
+        self.assertIn("+ 收藏定位句到复习", html)
+        review_html = _review_panel_html("2026-12-27")
+        for fkey in ("all", "writing", "en_atomic", "jp_atomic"):
+            self.assertIn(f'data-review-filter="{fkey}"', review_html)
+        self.assertIn('id="review-dedupe-banner"', review_html)
+        self.assertIn('id="check-review-duplicates"', review_html)
+
+        # Dynamic counts derive from study_pack and fall back cleanly without hardcoded numbers
+        empty_tasks = dict(build_daily_tasks({}, external_tasks=custom_ext))
+        self.assertEqual(empty_tasks["en_listen"], "英语听力精练")
+        self.assertEqual(empty_tasks["jp_grammar"], "日语语法·拼句")
+        full_tasks = dict(build_daily_tasks(pack, external_tasks=custom_ext))
+        self.assertIn("4题", full_tasks["en_listen"])
+        self.assertIn("拼句", full_tasks["jp_grammar"])
         self.assertNotIn('id="panel-speaking"', html)
         self.assertIn('data-subtab-group="english" data-subtab-key="speaking"', html)
         self.assertEqual(html.count('class="nav-button'), 5)

@@ -434,6 +434,33 @@
           const okN = jpBuilderCards.filter((c) => c.dataset.answeredCorrect === "1").length;
           recordJpMetricsPatch({ builder: { done: doneN, correct: okN, total: jpBuilderCards.length } });
         }
+        if (!isOk && typeof upsertStudyHistory === "function") {
+          const prefixJp = String(card.dataset.prefixJp || "").trim();
+          const suffixJp = String(card.dataset.suffixJp || "").trim();
+          const cnEl = fb.querySelector(".jlpt-reveal-cn");
+          const cnText = String(cnEl?.textContent || "").replace(/^中文句意：/, "").trim();
+          const validNote = String(card.dataset.validNote || "").trim();
+          const promptParts = [];
+          if (cnText) promptParts.push(cnText);
+          promptParts.push(`词块：${targetChunks.join(" / ")}`);
+          upsertStudyHistory({
+            id: `jp_builder_${RUN_DATE}_${idx}`,
+            kind: "jp",
+            card_type: "atomic",
+            sub_kind: "jp_builder",
+            source_date: RUN_DATE,
+            prompt: promptParts.join("\n"),
+            reference: `${prefixJp}${gradeRes.standardSentence}${suffixJp}`,
+            hint_note: validNote || gradeRes.message || "",
+            japanese_week: JAPANESE_WEEK,
+            japanese_level: JAPANESE_LEVEL,
+            completed_date: RUN_DATE,
+            next_review_date: addDays(RUN_DATE, 1),
+            interval_days: 1,
+            passed_count: 0,
+          });
+          if (typeof renderReviewQueue === "function") renderReviewQueue();
+        }
         maybeCompleteJpGrammar(true);
       } else {
         maybeCompleteJpGrammar(false);
@@ -553,6 +580,46 @@
             const doneN = jpClozeCards.filter((c) => c.dataset.answeredCorrect === "0" || c.dataset.answeredCorrect === "1").length;
             const okN = jpClozeCards.filter((c) => c.dataset.answeredCorrect === "1").length;
             recordJpMetricsPatch({ cloze: { done: doneN, correct: okN, total: jpClozeCards.length } });
+          }
+          const allOkCloze = allGroups.every((g) => g.dataset.slotOk === "1");
+          if (!allOkCloze && typeof upsertStudyHistory === "function") {
+            const inlineEl = card.querySelector(".cloze-inline");
+            let blankedSent = "";
+            let filledSent = "";
+            if (inlineEl) {
+              Array.from(inlineEl.childNodes || []).forEach((node) => {
+                if (node.classList?.contains("cloze-seg")) {
+                  const segTxt = node.textContent || "";
+                  blankedSent += segTxt;
+                  filledSent += segTxt;
+                } else if (node.classList?.contains("cloze-slot-group")) {
+                  blankedSent += "（___）";
+                  const ansPill = node.querySelector(".cloze-pill");
+                  filledSent += String(ansPill?.dataset?.clozeAns || "___");
+                }
+              });
+            }
+            const fbEl = document.querySelector(`[data-cloze-feedback="${cIdx}"]`);
+            const tips = fbEl
+              ? Array.from(fbEl.querySelectorAll("ul.detail-list li")).map((li) => (li.textContent || "").trim()).filter(Boolean)
+              : [];
+            upsertStudyHistory({
+              id: `jp_cloze_${RUN_DATE}_${cIdx}`,
+              kind: "jp",
+              card_type: "atomic",
+              sub_kind: "jp_cloze",
+              source_date: RUN_DATE,
+              prompt: blankedSent.trim(),
+              reference: filledSent.trim(),
+              hint_note: tips.join("；"),
+              japanese_week: JAPANESE_WEEK,
+              japanese_level: JAPANESE_LEVEL,
+              completed_date: RUN_DATE,
+              next_review_date: addDays(RUN_DATE, 1),
+              interval_days: 1,
+              passed_count: 0,
+            });
+            if (typeof renderReviewQueue === "function") renderReviewQueue();
           }
           maybeCompleteJpGrammar(true);
         }
@@ -922,6 +989,29 @@
         }
         if (!isOk) {
           jpDrillQueue.push({ ...q, isRetry: true });
+          if (!q.isRetry && typeof upsertStudyHistory === "function") {
+            const itemKey = String(q.drillKey || q.prompt || "item")
+              .replace(/[^a-zA-Z0-9\u3040-\u30ff\u4e00-\u9faf]+/g, "_")
+              .replace(/^_|_$/g, "")
+              .slice(0, 48) || "item";
+            upsertStudyHistory({
+              id: `jp_drill_${RUN_DATE}_${itemKey}`,
+              kind: "jp",
+              card_type: "atomic",
+              sub_kind: "jp_drill",
+              source_date: RUN_DATE,
+              prompt: `${q.prompt}\n${q.target}`,
+              reference: String(q.answer || ""),
+              hint_note: String(q.tip || ""),
+              japanese_week: JAPANESE_WEEK,
+              japanese_level: JAPANESE_LEVEL,
+              completed_date: RUN_DATE,
+              next_review_date: addDays(RUN_DATE, 1),
+              interval_days: 1,
+              passed_count: 0,
+            });
+            if (typeof renderReviewQueue === "function") renderReviewQueue();
+          }
         }
         updateDrillStatsUI(1, isOk ? 1 : 0);
         verdict.textContent = msg;

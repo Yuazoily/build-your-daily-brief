@@ -16,6 +16,7 @@
     const JP_VERB_BANK = Array.isArray(_JP_BANKS.verbs) ? _JP_BANKS.verbs : [];
     const JP_ADJ_BANK = Array.isArray(_JP_BANKS.adjs) ? _JP_BANKS.adjs : [];
     const JP_DRILL_AUDIO_MAP = _DB_CONFIG.jp_drill_audio_map && typeof _DB_CONFIG.jp_drill_audio_map === "object" ? _DB_CONFIG.jp_drill_audio_map : {};
+    const EXTERNAL_TASKS_CFG = _DB_CONFIG.external_tasks && typeof _DB_CONFIG.external_tasks === "object" ? _DB_CONFIG.external_tasks : {};
     const DEMO_MODE = Boolean(_DB_CONFIG.demo_mode);
     const demoRibbonCloseBtn = document.getElementById("demo-ribbon-close");
     if (demoRibbonCloseBtn) {

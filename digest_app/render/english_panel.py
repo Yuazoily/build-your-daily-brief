@@ -812,6 +812,8 @@ def _render_chunk_cards(items: list[dict[str, Any]], head_key: str) -> str:
 def _english_panel_html(
     learning_snapshot: dict[str, Any] | None,
     study_pack: dict[str, Any],
+    *,
+    external_tasks: dict[str, Any] | None = None,
 ) -> str:
     listening_options = list(
         (learning_snapshot or {}).get("listening_options") or []
@@ -976,6 +978,8 @@ def _english_panel_html(
         if task_type == "write_email"
         else "先不看答案裸写！写完后逐条勾选下方 6 大编译报错自检..."
     )
+    from .today_review import resolve_external_tasks
+
     study_payload = json.dumps(
         {
             "date": study_pack.get("date", ""),
@@ -983,6 +987,7 @@ def _english_panel_html(
             "en_translation": en_trans,
             "jp_translation": study_pack.get("jp_translation") or [],
             "speaking_repeat": study_pack.get("speaking_repeat") or [],
+            "external_tasks": resolve_external_tasks(external_tasks),
         },
         ensure_ascii=False,
     ).replace("</", "<\\/")

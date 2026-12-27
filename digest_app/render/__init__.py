@@ -54,12 +54,20 @@ from .japanese_panel import (
     jp_phonetics_target_slots,
 )
 from .news_market import _market_html, _news_html
-from .today_review import DAILY_TASKS, _review_panel_html, _today_panel_html
+from .today_review import (
+    DAILY_TASKS,
+    DEFAULT_EXTERNAL_TASKS,
+    _review_panel_html,
+    _today_panel_html,
+    build_daily_tasks,
+    resolve_external_tasks,
+)
 
 __all__ = [
     "CATEGORY_LABELS",
     "CATEGORY_ORDER",
     "DAILY_TASKS",
+    "DEFAULT_EXTERNAL_TASKS",
     "EN_BUG_CHECKLIST",
     "LOGGER",
     "PWA_ICON_SVG",
@@ -106,7 +114,9 @@ __all__ = [
     "_svg_icon",
     "_today_panel_html",
     "_word_completion_html",
+    "build_daily_tasks",
     "jp_phonetics_target_slots",
     "load_app_script",
+    "resolve_external_tasks",
     "sanitize_url",
 ]

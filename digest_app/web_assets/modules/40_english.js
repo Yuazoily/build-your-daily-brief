@@ -333,14 +333,47 @@
         }
       }
 
+      function extractCwSentence(targetInp, targetPrefix) {
+        const passageEl = targetInp.closest(".cw-passage");
+        if (!passageEl) return `${targetPrefix}___`;
+        const marker = "___TARGET_CW_BLANK___";
+        let fullText = "";
+        Array.from(passageEl.childNodes || []).forEach((node) => {
+          if (node.nodeType === 3) {
+            fullText += node.textContent || "";
+          } else if (node.classList?.contains("cw-token")) {
+            const inp = node.querySelector(".cw-input");
+            if (inp === targetInp) {
+              fullText += `${targetPrefix}${marker}`;
+            } else {
+              fullText += String(inp?.dataset?.fullWord || node.textContent || "");
+            }
+          } else {
+            fullText += node.textContent || "";
+          }
+        });
+        const pos = fullText.indexOf(marker);
+        if (pos === -1) return `${targetPrefix}___`;
+        const before = fullText.slice(0, pos);
+        const after = fullText.slice(pos + marker.length);
+        const startIdx = Math.max(before.lastIndexOf(". "), before.lastIndexOf("? "), before.lastIndexOf("! "));
+        const sentStart = startIdx >= 0 ? startIdx + 2 : 0;
+        const endMatch = after.search(/[.!?](\s|$)/);
+        const sentEnd = endMatch >= 0 ? endMatch + 1 : after.length;
+        const sentence = `${fullText.slice(sentStart, pos)}${targetPrefix}___${after.slice(0, sentEnd)}`;
+        return sentence.replace(/\s+/g, " ").trim();
+      }
+
       function gradeCwAll(persist) {
         let okCount = 0;
         const wrongWords = [];
+        let ingestedCw = false;
         cwInputs.forEach((inp) => {
           const idx = inp.dataset.cwIdx;
           const ans = String(inp.dataset.answer || "").trim().toLowerCase();
-          const fullWord = String(inp.dataset.fullWord || "");
-          const val = String(inp.value || "").trim().toLowerCase();
+          const fullWord = String(inp.dataset.fullWord || "").trim();
+          const userRaw = String(inp.value || "").trim();
+          const val = userRaw.toLowerCase();
           const revEl = document.querySelector(`[data-cw-reveal="${idx}"]`);
           const isOk = Boolean(val) && val === ans;
           inp.classList.remove("is-correct", "is-wrong");
@@ -354,10 +387,34 @@
               revEl.hidden = true;
             }
           }
-          if (isOk) okCount += 1;
-          else if (fullWord) wrongWords.push(fullWord.toLowerCase());
+          if (isOk) {
+            okCount += 1;
+          } else if (fullWord) {
+            wrongWords.push(fullWord.toLowerCase());
+            if (persist && typeof upsertStudyHistory === "function") {
+              const prefixEl = inp.closest?.(".cw-token")?.querySelector?.(".cw-prefix");
+              const prefix = String(prefixEl?.textContent || fullWord.slice(0, Math.max(0, fullWord.length - ans.length)));
+              const hintNote = userRaw ? `补全单词错词（你填了：${prefix}${userRaw}）` : "补全单词错词";
+              upsertStudyHistory({
+                id: `en_cw_${RUN_DATE}_${fullWord.toLowerCase()}`,
+                kind: "en",
+                card_type: "atomic",
+                sub_kind: "en_cw",
+                source_date: RUN_DATE,
+                prompt: extractCwSentence(inp, prefix),
+                reference: fullWord,
+                hint_note: hintNote,
+                completed_date: RUN_DATE,
+                next_review_date: addDays(RUN_DATE, 1),
+                interval_days: 1,
+                passed_count: 0,
+              });
+              ingestedCw = true;
+            }
+          }
         });
         if (cwScoreEl) cwScoreEl.textContent = `${okCount} / ${cwInputs.length}`;
+        if (ingestedCw && typeof renderReviewQueue === "function") renderReviewQueue();
         if (persist) {
           persistCwState(true, true);
           if (typeof recordEnMetricsPatch === "function") {
@@ -546,6 +603,31 @@
             }
           });
           recordEnMetricsPatch({ builder: { done: bDone, correct: bOk, total: enBuilderCards.length } });
+        }
+        if (!isOk && typeof upsertStudyHistory === "function") {
+          const ctxEl = card.querySelector(".en-builder-context");
+          const expEl = fb.querySelector(".muted-note");
+          const distractor = String(card.dataset.enDistractor || "").trim();
+          const ctxText = String(ctxEl?.textContent || "").trim();
+          const promptText = [ctxText, `词块：${chunks.join(" / ")}`].filter(Boolean).join("\n");
+          const hintParts = [];
+          if (distractor) hintParts.push(`多余干扰词：${distractor}`);
+          if (expEl?.textContent?.trim()) hintParts.push(expEl.textContent.trim());
+          upsertStudyHistory({
+            id: `en_builder_${RUN_DATE}_${idx}`,
+            kind: "en",
+            card_type: "atomic",
+            sub_kind: "en_builder",
+            source_date: RUN_DATE,
+            prompt: promptText,
+            reference: String(card.dataset.enAnswer || "").trim(),
+            hint_note: hintParts.join("；"),
+            completed_date: RUN_DATE,
+            next_review_date: addDays(RUN_DATE, 1),
+            interval_days: 1,
+            passed_count: 0,
+          });
+          if (typeof renderReviewQueue === "function") renderReviewQueue();
         }
       }
       updateEnBuilderScore(Boolean(persist));
@@ -1682,6 +1764,8 @@
         upsertStudyHistory({
           id: `en_essay_${RUN_DATE}`,
           kind: "en",
+          card_type: "writing",
+          sub_kind: "en_essay",
           writing_mode: "essay",
           task_type: essayTaskType,
           scenario_text: essayScenario.slice(0, 2000),

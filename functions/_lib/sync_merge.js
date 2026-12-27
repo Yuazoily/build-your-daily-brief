@@ -814,7 +814,6 @@ export const FSRS_W = Object.freeze([
 const FSRS_FACTOR = 19 / 81;
 const FSRS_DECAY = -0.5;
 const FSRS_MAX_INTERVAL = 365;
-const FSRS_GRADUATE_STABILITY = 90;
 const LEGACY_INTERVALS = [1, 3, 7, 14, 30];
 
 function clampNum(val, min, max) {
@@ -1001,15 +1000,14 @@ export function previewFsrsIntervals(card, today) {
   const out = {};
   for (const g of [1, 2, 3, 4]) {
     const stab = rawByRating[g].fsrs_stability;
-    const graduated = g >= 2 && stab >= FSRS_GRADUATE_STABILITY;
     const intervalDays = daysMap[g];
     out[g] = {
       rating: g,
       fsrs_stability: stab,
       fsrs_difficulty: rawByRating[g].fsrs_difficulty,
       interval_days: intervalDays,
-      graduated,
-      next_review_date: graduated ? "" : shiftIsoDate(todayStr, intervalDays),
+      graduated: false,
+      next_review_date: shiftIsoDate(todayStr, intervalDays),
     };
   }
   return out;
@@ -1040,7 +1038,7 @@ export function scheduleFsrsCard(card, rating, today, nowIso) {
     last_review_date: todayStr,
     interval_days: step.interval_days,
     passed_count: g === 1 ? 0 : prevPassed + 1,
-    archived: step.graduated,
+    archived: false,
     next_review_date: step.next_review_date,
     updated_at: nextMonotonicIsoString(c.updated_at, nowIso),
   };
@@ -1178,6 +1176,258 @@ export function escapeAnkiTsvField(value) {
     .trim();
 }
 
+const ALLOWED_CARD_TYPES = new Set(["writing", "atomic"]);
+const ALLOWED_SUB_KINDS = new Set([
+  "en_translation",
+  "en_essay",
+  "jp_translation",
+  "en_cw",
+  "en_builder",
+  "jp_vocab",
+  "jp_cloze",
+  "jp_builder",
+  "jp_drill",
+  "en_quote",
+  "jp_quote",
+]);
+
+export function resolveCardType(card) {
+  if (!isPlainObj(card)) return "writing";
+  const raw = String(card.card_type || "").trim();
+  return ALLOWED_CARD_TYPES.has(raw) ? raw : "writing";
+}
+
+export function resolveCardSubKind(card) {
+  if (!isPlainObj(card)) return "en_translation";
+  const raw = String(card.sub_kind || "").trim();
+  if (ALLOWED_SUB_KINDS.has(raw)) return raw;
+  const isJp = card.kind === "jp";
+  if (isJp) return "jp_translation";
+  if (card.writing_mode === "essay" || String(card.id || "").startsWith("en_essay_")) {
+    return "en_essay";
+  }
+  return "en_translation";
+}
+
+const SUB_KIND_TAG_MAP = Object.freeze({
+  en_translation: "daily-brief::en::writing",
+  en_essay: "daily-brief::en::writing",
+  jp_translation: "daily-brief::jp::writing",
+  en_cw: "daily-brief::en::cw",
+  en_builder: "daily-brief::en::builder",
+  en_quote: "daily-brief::en::quote",
+  jp_vocab: "daily-brief::jp::vocab",
+  jp_cloze: "daily-brief::jp::cloze",
+  jp_builder: "daily-brief::jp::builder",
+  jp_drill: "daily-brief::jp::drill",
+  jp_quote: "daily-brief::jp::quote",
+});
+
+const SUB_KIND_BADGE_MAP = Object.freeze({
+  en_essay: "[英语·写作]",
+  en_translation: "[英语]",
+  en_cw: "[英语·补全]",
+  en_builder: "[英语·连词]",
+  en_quote: "[英语·定位句]",
+  jp_translation: "[日语]",
+  jp_vocab: "[日语·词汇]",
+  jp_cloze: "[日语·助词]",
+  jp_builder: "[日语·拼句]",
+  jp_drill: "[日语·变形]",
+  jp_quote: "[日语·定位句]",
+});
+
+/**
+ * Normalize prompt/reference text for near-duplicate detection.
+ */
+function normalizeDedupeText(text, { isJpRef = false } = {}) {
+  let s = String(text ?? "");
+  if (isJpRef) {
+    s = s.replace(/（[^）]*）|\([^)]*\)/g, "");
+  }
+  return s
+    .toLowerCase()
+    .replace(/[\s\u3000.,!?;:'"()[\]{}<>/\\|~`@#$%^&*_+=\-。、，．！？；：「」『』（）［］【】｛｝〈〉《》・…—～]+/g, "");
+}
+
+function buildCharBigrams(norm) {
+  const out = new Set();
+  if (!norm) return out;
+  if (norm.length === 1) {
+    out.add(norm);
+    return out;
+  }
+  for (let i = 0; i < norm.length - 1; i += 1) {
+    out.add(norm.slice(i, i + 2));
+  }
+  return out;
+}
+
+function buildEnWordTokens(text) {
+  const tokens = String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9']+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return new Set(tokens);
+}
+
+function jaccardSimilarity(setA, setB) {
+  if (!setA.size || !setB.size) return 0;
+  let inter = 0;
+  const [small, big] = setA.size <= setB.size ? [setA, setB] : [setB, setA];
+  for (const item of small) {
+    if (big.has(item)) inter += 1;
+  }
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function compareDuplicateSurvivors(a, b) {
+  const repsA = toNonNegInt(a.fsrs_reps);
+  const repsB = toNonNegInt(b.fsrs_reps);
+  if (repsA !== repsB) return repsB - repsA;
+
+  const stabA = Number(a.fsrs_stability || 0) || 0;
+  const stabB = Number(b.fsrs_stability || 0) || 0;
+  if (stabA !== stabB) return stabB - stabA;
+
+  const tsA = parseTs(a.updated_at);
+  const tsB = parseTs(b.updated_at);
+  if (tsA !== tsB) return tsB - tsA;
+
+  const srcA = String(a.source_date || a.completed_date || "");
+  const srcB = String(b.source_date || b.completed_date || "");
+  if (srcA !== srcB) return srcB.localeCompare(srcA);
+
+  return String(a.id || "").localeCompare(String(b.id || ""));
+}
+
+/**
+ * Detect near-duplicate active writing/translation review cards within the same kind.
+ * Essays are isolated from single-sentence translations; atomic cards are ignored.
+ */
+export function findNearDuplicateReviewCards(cards) {
+  const buckets = new Map();
+  for (const card of Array.isArray(cards) ? cards : []) {
+    if (!isPlainObj(card) || !card.id || card.archived) continue;
+    if (resolveCardType(card) !== "writing") continue;
+    const kind = card.kind === "jp" ? "jp" : "en";
+    const subKind = resolveCardSubKind(card);
+    const isEssay = subKind === "en_essay";
+    const bucketKey = `${kind}:${isEssay ? "essay" : "translation"}`;
+    const normPrompt = normalizeDedupeText(card.prompt || "");
+    const normRef = normalizeDedupeText(card.reference || "", { isJpRef: kind === "jp" });
+    const entry = {
+      card,
+      kind,
+      normPrompt,
+      promptBigrams: buildCharBigrams(normPrompt),
+      normRef,
+      refBigrams: kind === "jp" ? buildCharBigrams(normRef) : null,
+      refTokens: kind === "en" ? buildEnWordTokens(card.reference || "") : null,
+    };
+    if (!buckets.has(bucketKey)) buckets.set(bucketKey, []);
+    buckets.get(bucketKey).push(entry);
+  }
+
+  const clusters = [];
+  const duplicateIds = [];
+
+  for (const entries of buckets.values()) {
+    const n = entries.length;
+    if (n < 2) continue;
+    const parent = Array.from({ length: n }, (_, i) => i);
+    const find = (x) => {
+      while (parent[x] !== x) {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+      }
+      return x;
+    };
+    const union = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[rb] = ra;
+    };
+
+    for (let i = 0; i < n; i += 1) {
+      for (let j = i + 1; j < n; j += 1) {
+        const a = entries[i];
+        const b = entries[j];
+        let promptDup = false;
+        if (a.normPrompt && b.normPrompt) {
+          if (a.normPrompt === b.normPrompt) {
+            promptDup = true;
+          } else {
+            const shorterLen = Math.min(a.normPrompt.length, b.normPrompt.length);
+            if (shorterLen >= 6 && (a.normPrompt.includes(b.normPrompt) || b.normPrompt.includes(a.normPrompt))) {
+              promptDup = true;
+            } else if (jaccardSimilarity(a.promptBigrams, b.promptBigrams) >= 0.55) {
+              promptDup = true;
+            }
+          }
+        }
+        let refDup = false;
+        if (!promptDup && a.normRef && b.normRef) {
+          if (a.kind === "jp") {
+            refDup = a.normRef === b.normRef || jaccardSimilarity(a.refBigrams, b.refBigrams) >= 0.55;
+          } else {
+            refDup = a.normRef === b.normRef || jaccardSimilarity(a.refTokens, b.refTokens) >= 0.65;
+          }
+        }
+        if (promptDup || refDup) union(i, j);
+      }
+    }
+
+    const groups = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const r = find(i);
+      if (!groups.has(r)) groups.set(r, []);
+      groups.get(r).push(entries[i].card);
+    }
+
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      members.sort(compareDuplicateSurvivors);
+      const [survivor, ...duplicates] = members;
+      clusters.push({ survivor, duplicates });
+      for (const d of duplicates) duplicateIds.push(String(d.id));
+    }
+  }
+
+  return { clusters, duplicateIds, count: duplicateIds.length };
+}
+
+/**
+ * Archive near-duplicate active writing review cards while preserving the strongest survivor per cluster.
+ * Returns cloud-sync-safe archived copies with monotonic updated_at.
+ */
+export function dedupeNearDuplicateReviewCards(cards, today, nowIso) {
+  const list = Array.isArray(cards) ? cards : [];
+  const detection = findNearDuplicateReviewCards(list);
+  if (!detection.count) {
+    return { nextCards: list.slice(), archivedCards: [], count: 0, clusters: [] };
+  }
+  const dupSet = new Set(detection.duplicateIds);
+  const archivedCards = [];
+  const nextCards = list.map((card) => {
+    if (isPlainObj(card) && card.id && dupSet.has(String(card.id))) {
+      const archived = archiveReviewCard(card, today, nowIso);
+      archivedCards.push(archived);
+      return archived;
+    }
+    return card;
+  });
+  return {
+    nextCards,
+    archivedCards,
+    count: archivedCards.length,
+    clusters: detection.clusters,
+  };
+}
+
 /**
  * Build an Anki-ready UTF-8 TSV string (no BOM so #separator:tab starts at byte 0).
  * Columns: Front \t Back \t Tags
@@ -1191,13 +1441,16 @@ export function buildAnkiTsv(cards) {
     if (!prompt && !reference) continue;
 
     const isJp = card.kind === "jp";
-    const isEssay = !isJp && (card.writing_mode === "essay" || String(card.id || "").startsWith("en_essay_"));
+    const subKind = resolveCardSubKind(card);
+    const isEssay = subKind === "en_essay";
     const jpLevelMatch = isJp ? String(card.japanese_level || "").match(/N[1-5]/i) : null;
     const jpLevelTag = jpLevelMatch ? jpLevelMatch[0].toUpperCase() : "";
 
     const badge = isJp
-      ? (jpLevelTag ? `[日语·${jpLevelTag}]` : "[日语]")
-      : (isEssay ? "[英语·写作]" : "[英语]");
+      ? (subKind === "jp_translation" && jpLevelTag
+          ? `[日语·${jpLevelTag}]`
+          : (SUB_KIND_BADGE_MAP[subKind] || "[日语]"))
+      : (SUB_KIND_BADGE_MAP[subKind] || (isEssay ? "[英语·写作]" : "[英语]"));
     const frontPrompt = escapeAnkiTsvField(prompt || "（无题目）");
     const front = `${badge} ${frontPrompt}`;
 
@@ -1207,7 +1460,8 @@ export function buildAnkiTsv(cards) {
       ? `${refEsc}<br><small>提示：${hintEsc}</small>`
       : refEsc;
 
-    const tagParts = ["daily-brief", isJp ? "jp" : "en"];
+    const hierarchicalTag = SUB_KIND_TAG_MAP[subKind] || (isJp ? "daily-brief::jp::writing" : "daily-brief::en::writing");
+    const tagParts = [hierarchicalTag];
     if (jpLevelTag) tagParts.push(jpLevelTag.toLowerCase());
     if (isEssay) tagParts.push("essay");
     const tags = tagParts.join(" ");

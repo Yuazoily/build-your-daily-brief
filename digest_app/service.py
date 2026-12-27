@@ -245,6 +245,7 @@ def _try_rebuild_from_today_snapshot(
             if isinstance(snap.get("recent_shown_news_keys"), dict)
             else None
         ),
+        external_tasks=config.learning_external_tasks,
     )
     result.site_written = True
     LOGGER.info("Local site rebuilt from today's snapshot (%s): %s", run_date, site_path)
@@ -629,6 +630,7 @@ def _build_site(
         prev_reading_source=last_reading_source,
         news_takeaways=news_takeaways,
         recent_shown_news_keys=updated_shown_news_map,
+        external_tasks=config.learning_external_tasks,
     )
     result.site_written = True
     storage.mark_articles_shown(

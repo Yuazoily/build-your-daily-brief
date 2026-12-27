@@ -30,6 +30,10 @@ import {
   mergeReviewCardLists,
   escapeAnkiTsvField,
   buildAnkiTsv,
+  resolveCardType,
+  resolveCardSubKind,
+  findNearDuplicateReviewCards,
+  dedupeNearDuplicateReviewCards,
 } from "../functions/_lib/sync_merge.js";
 import { onRequestPost, onRequestGet } from "../functions/api/sync.js";
 
@@ -186,6 +190,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            card_type, sub_kind,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           ] = bindings;
@@ -193,6 +198,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
+            card_type, sub_kind,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           };
@@ -1136,6 +1142,8 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
                 { name: "japanese_level" },
                 { name: "writing_mode" },
                 { name: "scenario_text" },
+                { name: "card_type" },
+                { name: "sub_kind" },
                 { name: "fsrs_stability" },
                 { name: "fsrs_difficulty" },
                 { name: "fsrs_reps" },
@@ -1203,7 +1211,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
     request: new Request("https://example.test/api/sync?date=2026-12-24"),
   });
   assert.equal(fbResp.status, 200);
-  assert.equal(fallbackAlterCalls, 9);
+  assert.equal(fallbackAlterCalls, 11);
 
   // 3) pruneOldEphemeralProgress removes >45d ephemeral rows and keeps tasks/metrics/news_state/recent rows
   const pruneMap = new Map([
@@ -1520,6 +1528,10 @@ test("app.js simulated-DOM harness: boots cleanly across canonical NEXT_PRIORITY
       mergeReviewCardLists,
       escapeAnkiTsvField,
       buildAnkiTsv,
+      resolveCardType,
+      resolveCardSubKind,
+      findNearDuplicateReviewCards,
+      dedupeNearDuplicateReviewCards,
     };
     vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
     return {
@@ -1650,7 +1662,7 @@ test("app.js simulated-DOM harness: boots cleanly across canonical NEXT_PRIORITY
   assert.equal(hCw.checkByKey.get("en_reading").checked, true);
 });
 
-test("FSRS-5 scheduling: 4-rating monotonicity, same-day review, and stability >= 90 auto-graduation", () => {
+test("FSRS-5 scheduling: 4-rating monotonicity, same-day review, and smooth growth up to 365d without forced 90d graduation", () => {
   const freshCard = {
     id: "en_2026-12-20",
     kind: "en",
@@ -1713,32 +1725,38 @@ test("FSRS-5 scheduling: 4-rating monotonicity, same-day review, and stability >
   assert.equal(lapsed.next_review_date, shiftIsoDate(reviewDate, 1));
   assert.ok(lapsed.fsrs_stability <= c1.fsrs_stability);
 
-  // Auto-graduation when stability >= 90 days
+  // No forced auto-archiving at 90 days stability; intervals grow smoothly up to FSRS_MAX_INTERVAL (365)
   let strong = { ...freshCard };
   let cursor = "2026-12-21";
-  for (let i = 0; i < 8 && !strong.archived; i += 1) {
+  let passed90 = false;
+  for (let i = 0; i < 10; i += 1) {
     strong = scheduleFsrsCard(strong, 4, cursor, `2026-12-21T0${i}:00:00.000Z`);
-    if (!strong.archived) cursor = strong.next_review_date;
+    assert.equal(strong.archived, false);
+    assert.ok(strong.interval_days <= 365);
+    assert.ok(strong.next_review_date && strong.next_review_date > cursor);
+    if (strong.fsrs_stability >= 90) passed90 = true;
+    cursor = strong.next_review_date;
   }
-  assert.equal(strong.archived, true);
-  assert.ok(strong.fsrs_stability >= 90);
-  assert.equal(strong.next_review_date, "");
+  assert.equal(passed90, true);
+  assert.equal(strong.archived, false);
+  assert.ok(strong.interval_days === 365);
+  assert.equal(daysBetweenIsoDates(strong.last_review_date, strong.next_review_date), 365);
+
+  // Manual archive sets archived=true and preserves FSRS metrics
+  const manuallyArchived = archiveReviewCard(strong, "2027-01-05", "2027-01-05T10:00:00.000Z");
+  assert.equal(manuallyArchived.archived, true);
+  assert.equal(manuallyArchived.next_review_date, "");
+  assert.equal(manuallyArchived.fsrs_reps, strong.fsrs_reps);
+  assert.ok(manuallyArchived.updated_at > strong.updated_at);
 
   // Manual relearn keeps fsrs_reps & lapses monotonic and resets due date to today
-  const relearned = relearnReviewCard(strong, "2027-01-10", "2027-01-10T10:00:00.000Z");
+  const relearned = relearnReviewCard(manuallyArchived, "2027-01-10", "2027-01-10T10:00:00.000Z");
   assert.equal(relearned.archived, false);
   assert.equal(relearned.fsrs_reps, strong.fsrs_reps);
   assert.equal(relearned.passed_count, 0);
   assert.equal(relearned.interval_days, 1);
   assert.equal(relearned.next_review_date, "2027-01-10");
-  assert.ok(relearned.updated_at > strong.updated_at);
-
-  // Manual archive sets archived=true and preserves FSRS metrics
-  const reArchived = archiveReviewCard(relearned, "2027-01-11", "2027-01-11T10:00:00.000Z");
-  assert.equal(reArchived.archived, true);
-  assert.equal(reArchived.next_review_date, "");
-  assert.equal(reArchived.fsrs_reps, relearned.fsrs_reps);
-  assert.ok(reArchived.updated_at > relearned.updated_at);
+  assert.ok(relearned.updated_at > manuallyArchived.updated_at);
 });
 
 test("FSRS legacy card migration initializes smoothly without losing progress", () => {
@@ -1918,8 +1936,8 @@ test("D1 incremental migration adds only the 5 missing FSRS columns outside db.b
     request: new Request("https://example.test/api/sync?date=2026-12-25"),
   });
   assert.equal(resp.status, 200);
-  assert.equal(alterSqls.length, 5);
-  for (const col of ["fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
+  assert.equal(migDb && alterSqls.length, 7);
+  for (const col of ["card_type", "sub_kind", "fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
     assert.ok(alterSqls.some((sql) => sql.includes(col)), `Expected ALTER for ${col}`);
   }
 });
@@ -1957,11 +1975,179 @@ test("buildAnkiTsv escapes tabs, newlines, and HTML entities cleanly for Anki UT
   assert.equal(row1.length, 3);
   assert.equal(row1[0], "[日语·N5] 我每天 在图书馆看书。<br>注意助词。");
   assert.equal(row1[1], "毎日図書館で 本を読みます。<br>&lt;polite&gt;<br><small>提示：場所 + で 宾语 + を</small>");
-  assert.equal(row1[2], "daily-brief jp n5");
+  assert.equal(row1[2], "daily-brief::jp::writing n5");
 
   const row2 = lines[4].split("\t");
   assert.equal(row2.length, 3);
   assert.equal(row2[0], "[英语·写作] Write an email to Prof. &lt;Lee&gt;");
   assert.equal(row2[1], "Dear Prof. Lee,<br>Thank you for your guidance.<br><small>提示：正式开头 &amp; 礼貌结语</small>");
-  assert.equal(row2[2], "daily-brief en essay");
+  assert.equal(row2[2], "daily-brief::en::writing essay");
+
+  const atomicRes = buildAnkiTsv([
+    { id: "en_cw_1", kind: "en", card_type: "atomic", sub_kind: "en_cw", prompt: "We need to pre___ data.", reference: "predict" },
+    { id: "jp_cloze_1", kind: "jp", card_type: "atomic", sub_kind: "jp_cloze", prompt: "駅（___）行きます。", reference: "駅へ行きます。" },
+  ]);
+  const aLines = atomicRes.tsv.trimEnd().split("\n");
+  assert.equal(aLines[3].split("\t")[2], "daily-brief::en::cw");
+  assert.equal(aLines[4].split("\t")[2], "daily-brief::jp::cloze");
+});
+
+test("card_type and sub_kind survive /api/sync round-trip and legacy cards default cleanly", async () => {
+  const db = createMockDb();
+  await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "bulk_import",
+        history: [
+          {
+            id: "en_cw_2026-12-27_predict",
+            kind: "en",
+            card_type: "atomic",
+            sub_kind: "en_cw",
+            prompt: "Scientists pre___ rapid warming.",
+            reference: "predict",
+            completed_date: "2026-12-27",
+            next_review_date: "2026-12-28",
+          },
+          {
+            id: "en_legacy_no_meta",
+            kind: "en",
+            prompt: "旧版造句卡",
+            reference: "Legacy writing card.",
+            completed_date: "2026-12-20",
+            next_review_date: "2026-12-27",
+          },
+        ],
+      }),
+    }),
+  });
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-27"),
+  });
+  const body = await getResp.json();
+  const atomicCard = body.history.find((c) => c.id === "en_cw_2026-12-27_predict");
+  const legacyCard = body.history.find((c) => c.id === "en_legacy_no_meta");
+  assert.equal(atomicCard.card_type, "atomic");
+  assert.equal(atomicCard.sub_kind, "en_cw");
+  assert.equal(resolveCardType(legacyCard), "writing");
+  assert.equal(resolveCardSubKind(legacyCard), "en_translation");
+});
+
+test("findNearDuplicateReviewCards & dedupeNearDuplicateReviewCards preserve strongest survivor and isolate essays/atomic", () => {
+  const cards = [
+    {
+      id: "jp_dup_old",
+      kind: "jp",
+      prompt: "我每天在学校图书馆学习日语。",
+      reference: "毎日学校の図書館で日本語を勉強します。（まいにちがっこうのとしょかんでにほんごをべんきょうします）",
+      completed_date: "2026-12-10",
+      source_date: "2026-12-10",
+      next_review_date: "2026-12-27",
+      fsrs_reps: 1,
+      fsrs_stability: 3.1,
+      updated_at: "2026-12-11T08:00:00.000Z",
+      archived: false,
+    },
+    {
+      id: "jp_dup_strong",
+      kind: "jp",
+      prompt: "我每天在图书馆学习日语",
+      reference: "毎日学校の図書館で日本語を勉強します。",
+      completed_date: "2026-12-12",
+      source_date: "2026-12-12",
+      next_review_date: "2026-12-27",
+      fsrs_reps: 4,
+      fsrs_stability: 18.5,
+      updated_at: "2026-12-20T08:00:00.000Z",
+      archived: false,
+    },
+    {
+      id: "jp_distinct",
+      kind: "jp",
+      prompt: "周末我想去新宿买新电脑。",
+      reference: "週末は新宿へ新しいパソコンを買いに行きたいです。",
+      completed_date: "2026-12-15",
+      next_review_date: "2026-12-27",
+      fsrs_reps: 0,
+      archived: false,
+    },
+    {
+      id: "en_essay_1",
+      kind: "en",
+      writing_mode: "essay",
+      sub_kind: "en_essay",
+      prompt: "Online courses improve accessibility for students.",
+      reference: "Online courses improve accessibility for students everywhere.",
+      completed_date: "2026-12-15",
+      next_review_date: "2026-12-27",
+      archived: false,
+    },
+    {
+      id: "en_trans_1",
+      kind: "en",
+      sub_kind: "en_translation",
+      prompt: "Online courses improve accessibility for students.",
+      reference: "Online courses improve accessibility for students everywhere.",
+      completed_date: "2026-12-16",
+      next_review_date: "2026-12-27",
+      archived: false,
+    },
+    {
+      id: "jp_atomic_1",
+      kind: "jp",
+      card_type: "atomic",
+      sub_kind: "jp_cloze",
+      prompt: "我每天在学校图书馆学习日语。",
+      reference: "毎日学校の図書館で日本語を勉強します。",
+      completed_date: "2026-12-18",
+      next_review_date: "2026-12-27",
+      archived: false,
+    },
+    {
+      id: "en_dup_a",
+      kind: "en",
+      prompt: "虽然费用很高，我们还是参加了。",
+      reference: "Although the cost was very high, we still decided to attend the conference.",
+      completed_date: "2026-12-10",
+      next_review_date: "2026-12-27",
+      fsrs_reps: 2,
+      fsrs_stability: 6.0,
+      updated_at: "2026-12-15T08:00:00.000Z",
+      archived: false,
+    },
+    {
+      id: "en_dup_b",
+      kind: "en",
+      prompt: "尽管花销不低，我们仍去参加了会议。",
+      reference: "Although the cost was very high, we still decided to attend the conference yesterday.",
+      completed_date: "2026-12-11",
+      next_review_date: "2026-12-27",
+      fsrs_reps: 2,
+      fsrs_stability: 12.0,
+      updated_at: "2026-12-14T08:00:00.000Z",
+      archived: false,
+    },
+  ];
+
+  const detected = findNearDuplicateReviewCards(cards);
+  assert.equal(detected.count, 2);
+  assert.deepEqual(new Set(detected.duplicateIds), new Set(["jp_dup_old", "en_dup_a"]));
+
+  const deduped = dedupeNearDuplicateReviewCards(cards, "2026-12-27", "2026-12-27T10:00:00.000Z");
+  assert.equal(deduped.count, 2);
+  const byId = new Map(deduped.nextCards.map((c) => [c.id, c]));
+  assert.equal(byId.get("jp_dup_strong").archived, false);
+  assert.equal(byId.get("jp_dup_old").archived, true);
+  assert.equal(byId.get("jp_dup_old").next_review_date, "");
+  assert.ok(byId.get("jp_dup_old").updated_at > "2026-12-11T08:00:00.000Z");
+  assert.equal(byId.get("en_dup_b").archived, false);
+  assert.equal(byId.get("en_dup_a").archived, true);
+  assert.equal(byId.get("jp_distinct").archived, false);
+  assert.equal(byId.get("en_essay_1").archived, false);
+  assert.equal(byId.get("en_trans_1").archived, false);
+  assert.equal(byId.get("jp_atomic_1").archived, false);
 });

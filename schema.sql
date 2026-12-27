@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS review_cards (
   japanese_level TEXT NOT NULL DEFAULT '',
   writing_mode TEXT NOT NULL DEFAULT '',
   scenario_text TEXT NOT NULL DEFAULT '',
+  card_type TEXT,
+  sub_kind TEXT,
   fsrs_stability REAL NOT NULL DEFAULT 0,
   fsrs_difficulty REAL NOT NULL DEFAULT 0,
   fsrs_reps INTEGER NOT NULL DEFAULT 0,

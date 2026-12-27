@@ -861,11 +861,99 @@ p { text-wrap: pretty; }
 
 .review-queue-list, .review-history-list { display: grid; gap: 12px; }
 
+.review-filter-bar {
+  margin-bottom: 12px;
+}
+
+.review-dedupe-banner {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-md);
+  color: var(--warn-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .review-card {
   padding: 16px;
   background: var(--surface-subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
+}
+
+.review-card--atomic {
+  background: var(--surface);
+}
+
+.atomic-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.atomic-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.atomic-badge.is-jp {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-ink);
+}
+
+.atomic-prompt {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.atomic-answer-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.atomic-answer-box .ref-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.atomic-answer-box .muted-note {
+  margin: 6px 0 0;
+}
+
+.quote-bookmark-btn {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  margin-left: 6px;
+}
+
+.quote-bookmark-btn.is-saved {
+  border-color: var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--ok-ink);
 }
 
 .review-history-row {

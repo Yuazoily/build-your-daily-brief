@@ -277,16 +277,35 @@ def _quiz_html(
         replay_start = q.get("replay_start_sec")
         replay_end = q.get("replay_end_sec")
         para_badge_html = ""
+        para_num_val = ""
         if para_ref:
             para_num_match = _PARA_NUM_RE.search(para_ref)
             if para_num_match:
+                para_num_val = para_num_match.group(1)
                 para_badge_html = (
                     f'<button type="button" class="para-ref-badge" '
-                    f'data-jump-para="{escape(para_num_match.group(1), quote=True)}">'
+                    f'data-jump-para="{escape(para_num_val, quote=True)}">'
                     f"定位: {escape(para_ref)}</button>"
                 )
             else:
                 para_badge_html = f'<span class="para-ref-badge">定位: {escape(para_ref)}</span>'
+        quote_btn_html = ""
+        if quiz_id in ("en_read", "en_listen", "jp_read", "jp_dlg"):
+            q_lang_kind = "jp" if is_jp_quiz else "en"
+            q_sub_kind = "jp_quote" if is_jp_quiz else "en_quote"
+            explicit_quote = str(q.get("evidence_quote") or q.get("quote") or "").strip()
+            quote_note = str(q.get("explanation_cn") or "").strip()
+            quote_btn_html = (
+                f'<button type="button" class="tool-toggle quote-bookmark-btn" '
+                f'data-quote-kind="{q_lang_kind}" '
+                f'data-quote-sub-kind="{q_sub_kind}" '
+                f'data-quote-id="{escape(f"{quiz_id}_{q_idx}", quote=True)}" '
+                f'data-quote-para="{escape(para_num_val, quote=True)}" '
+                f'data-quote-ref="{escape(explicit_quote, quote=True)}" '
+                f'data-quote-note="{escape(quote_note, quote=True)}" '
+                f'data-quote-prompt="{escape(q_tag or ("定位句" if is_jp_quiz else "Evidence Quote"), quote=True)}">'
+                f"+ 收藏定位句到复习</button>"
+            )
         meta_chips: list[str] = []
         q_audio_url = sanitize_url(q.get("audio_url", ""), allow_blob=True) if quiz_id == "en_listen" else ""
         q_audio_html = ""
@@ -347,8 +366,8 @@ def _quiz_html(
             else ""
         )
         feedback_ref_html = (
-            f'<div class="quiz-feedback-ref">{para_badge_html}</div>'
-            if para_badge_html
+            f'<div class="quiz-feedback-ref">{para_badge_html}{quote_btn_html}</div>'
+            if (para_badge_html or quote_btn_html)
             else ""
         )
         q_lang_attr = ' lang="ja"' if is_jp_quiz else ""

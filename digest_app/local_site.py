@@ -85,7 +85,11 @@ def _build_sync_merge_iife(source: str) -> str:
         "mergeReviewCard: mergeReviewCard, "
         "mergeReviewCardLists: mergeReviewCardLists, "
         "escapeAnkiTsvField: escapeAnkiTsvField, "
-        "buildAnkiTsv: buildAnkiTsv "
+        "buildAnkiTsv: buildAnkiTsv, "
+        "resolveCardType: resolveCardType, "
+        "resolveCardSubKind: resolveCardSubKind, "
+        "findNearDuplicateReviewCards: findNearDuplicateReviewCards, "
+        "dedupeNearDuplicateReviewCards: dedupeNearDuplicateReviewCards "
         "};\n"
         '})(typeof window !== "undefined" ? window : globalThis);'
     )
@@ -182,6 +186,7 @@ def _page(
     asset_base: str = "/",
     demo_mode: bool = False,
     demo_wizard_url: str = "./wizard/",
+    external_tasks: dict[str, Any] | None = None,
 ) -> str:
     pack = study_pack or fallback_study_pack(run_date)
     build_ver = build_version if build_version is not None else _resolve_build_version(run_date)
@@ -211,6 +216,9 @@ def _page(
             '    </div>\n'
             '  </div>\n'
         )
+    from .render.today_review import resolve_external_tasks
+
+    resolved_ext_tasks = resolve_external_tasks(external_tasks)
     runtime_config = json.dumps(
         {
             "run_date": run_date,
@@ -226,6 +234,7 @@ def _page(
             ),
             "jp_listening_mode": str(pack.get("jp_listening_mode") or "dialogue"),
             "jp_drill_audio_map": pack.get("jp_drill_audio_map") or {},
+            "external_tasks": resolved_ext_tasks,
             "demo_mode": bool(demo_mode),
         },
         ensure_ascii=False,
@@ -289,13 +298,13 @@ def _page(
   </div>
   <main class="app">
     <section id="panel-today" class="panel" role="tabpanel">
-      {_today_panel_html(run_date, pack, yesterday_pack)}
+      {_today_panel_html(run_date, pack, yesterday_pack, external_tasks=resolved_ext_tasks)}
     </section>
     <section id="panel-review" class="panel" role="tabpanel" hidden>
       {_review_panel_html(run_date)}
     </section>
     <section id="panel-english" class="panel" role="tabpanel" hidden>
-      {_english_panel_html(learning_snapshot, pack)}
+      {_english_panel_html(learning_snapshot, pack, external_tasks=resolved_ext_tasks)}
     </section>
     <section id="panel-japanese" class="panel" role="tabpanel" hidden>
       {_japanese_panel_html(run_date, pack)}
@@ -332,6 +341,7 @@ def write_local_site(
     asset_base: str = "/",
     demo_mode: bool = False,
     demo_wizard_url: str = "./wizard/",
+    external_tasks: dict[str, Any] | None = None,
 ) -> Path:
     base = _normalize_asset_base(asset_base)
     is_relative_base = not base.startswith("/")
@@ -355,6 +365,7 @@ def write_local_site(
         asset_base=base,
         demo_mode=demo_mode,
         demo_wizard_url=demo_wizard_url,
+        external_tasks=external_tasks,
     )
     index_path = output_dir / "index.html"
     _atomic_write(index_path, page)

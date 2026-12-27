@@ -47,6 +47,7 @@ class AppConfig:
     live_site_url: str
     learning_listening_limit: int
     learning_reading_limit: int
+    learning_external_tasks: dict[str, dict[str, str]]
     learning_listening_sources: tuple[dict[str, Any], ...]
     learning_reading_sources: tuple[dict[str, Any], ...]
     local_site_enabled: bool
@@ -162,6 +163,17 @@ class AppConfig:
             learning_reading_limit=max(
                 1, int(learning.get("max_reading_options", 4))
             ),
+            learning_external_tasks={
+                str(k).strip(): {
+                    "label": str(v.get("label", "")).strip(),
+                    "title": str(v.get("title", "")).strip(),
+                    "desc": str(v.get("desc", "")).strip(),
+                }
+                for k, v in (learning.get("external_tasks") or {}).items()
+                if isinstance(v, dict) and str(k).strip()
+            }
+            if isinstance(learning.get("external_tasks"), dict)
+            else {},
             learning_listening_sources=_parse_enabled_sources(
                 learning.get("listening_sources", [])
             ),

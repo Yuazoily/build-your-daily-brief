@@ -35,15 +35,15 @@
     const NEXT_ACTION_META = {
       en_reading: {
         title: "英语阅读 + 补全单词",
-        desc: "按 2026 托福考试顺序，先完成短文阅读 4 题与 10 空补全单词。",
+        desc: "按 2026 托福考试顺序，先完成短文阅读与补全单词。",
         tab: "english",
         subtab: "reading",
         anchor: "",
         cta: "去阅读 →"
       },
       en_listen: {
-        title: "英语听力精练（4题）",
-        desc: "先盲听今日精听音频并做完 4 道听力题，迅速练出语感。",
+        title: "英语听力精练",
+        desc: "先盲听今日精听音频并完成听力自测，迅速练出语感。",
         tab: "english",
         subtab: "listen",
         anchor: "",
@@ -51,7 +51,7 @@
       },
       en_output: {
         title: "英语连词成句 + 写作输出",
-        desc: "完成本页 5 道连词成句并提交中译英热身或真题整篇，全部完成后自动打卡。",
+        desc: "完成本页连词成句并提交中译英热身或真题整篇，全部完成后自动打卡。",
         tab: "english",
         subtab: "en_output",
         anchor: "",
@@ -67,23 +67,23 @@
       },
       jp_read: {
         title: "日语词汇·读解",
-        desc: "完成文字词汇 4 题与读解 2 题，按 JLPT 顺序热身。",
+        desc: "按 JLPT 顺序完成文字词汇与读解热身。",
         tab: "japanese",
         subtab: "jp_read",
         anchor: "",
         cta: "去练词读 →"
       },
       jp_grammar: {
-        title: "日语语法·拼句（拼句 + 助词）",
-        desc: "完成本页 3 道拼句与 3 道助词填空后自动打卡。",
+        title: "日语语法·拼句",
+        desc: "完成本页拼句与助词填空后自动打卡。",
         tab: "japanese",
         subtab: "jp_grammar",
         anchor: "",
         cta: "去拼句 →"
       },
       jp_output: {
-        title: "日语变形·造句（变形 + 造句）",
-        desc: "完成本页 1 轮 10 题变形反射并提交中译日造句后自动打卡。",
+        title: "日语变形·造句",
+        desc: "完成本页 1 轮变形反射并提交中译日造句后自动打卡。",
         tab: "japanese",
         subtab: "jp_output",
         anchor: "",
@@ -91,7 +91,7 @@
       },
       jp_listen: {
         title: "日语听解·辨音",
-        desc: "完成当日听解（对话或即时应答）及 3 组长促音辨音。",
+        desc: "完成当日听解（对话或即时应答）及长促音辨音。",
         tab: "japanese",
         subtab: "jp_listen",
         anchor: "",
@@ -112,6 +112,107 @@
         cta: ""
       }
     };
+    let todayStudyDataCache;
+    function loadTodayStudyData() {
+      if (todayStudyDataCache !== undefined) return todayStudyDataCache;
+      const el = document.getElementById("today-study-data");
+      if (!el) {
+        todayStudyDataCache = null;
+        return null;
+      }
+      try {
+        todayStudyDataCache = JSON.parse(el.textContent || "{}");
+      } catch (_) {
+        todayStudyDataCache = null;
+      }
+      return todayStudyDataCache;
+    }
+    function getNextActionMeta(key) {
+      const base = NEXT_ACTION_META[key];
+      if (!base) return null;
+      const extSource = loadTodayStudyData()?.external_tasks || EXTERNAL_TASKS_CFG || {};
+      if ((key === "en_vocab" || key === "jp_vocab") && extSource[key]) {
+        return {
+          ...base,
+          title: extSource[key].title || base.title,
+          desc: extSource[key].desc || base.desc,
+        };
+      }
+      if (key === "en_reading") {
+        const p = getEnReadingProgress();
+        const parts = [];
+        if (p.readTotal > 0) parts.push(`短文阅读 ${p.readTotal} 题`);
+        if (p.cwTotal > 0) parts.push(`${p.cwTotal} 空补全单词`);
+        return {
+          ...base,
+          desc: parts.length
+            ? `按 2026 托福考试顺序，先完成${parts.join("与")}。`
+            : base.desc,
+        };
+      }
+      if (key === "en_listen") {
+        const p = getEnListenProgress();
+        const parts = [];
+        if (p.listenTotal > 0) parts.push(`盲听精练 ${p.listenTotal} 题`);
+        if (p.blankTotal > 0) parts.push(`听写 ${p.blankTotal} 空`);
+        return {
+          ...base,
+          title: p.listenTotal > 0 ? `英语听力精练（${p.listenTotal}题）` : base.title,
+          desc: parts.length
+            ? `完成今日${parts.join("与")}，迅速练出语感。`
+            : base.desc,
+        };
+      }
+      if (key === "en_output") {
+        const p = getEnOutputProgress();
+        return {
+          ...base,
+          desc: p.bTotal > 0
+            ? `完成本页 ${p.bTotal} 道连词成句并提交中译英热身或真题整篇，全部完成后自动打卡。`
+            : base.desc,
+        };
+      }
+      if (key === "jp_read") {
+        const p = getJpReadProgress();
+        const parts = [];
+        if (p.vocabTotal > 0) parts.push(`文字词汇 ${p.vocabTotal} 题`);
+        if (p.readTotal > 0) parts.push(`读解 ${p.readTotal} 题`);
+        return {
+          ...base,
+          desc: parts.length ? `完成${parts.join("与")}，按 JLPT 顺序热身。` : base.desc,
+        };
+      }
+      if (key === "jp_grammar") {
+        const p = getJpGrammarProgress();
+        const parts = [];
+        if (p.bTotal > 0) parts.push(`拼句 ${p.bTotal} 题`);
+        if (p.cTotal > 0) parts.push(`助词 ${p.cTotal} 题`);
+        return {
+          ...base,
+          desc: parts.length ? `完成本页${parts.join("与")}后自动打卡。` : base.desc,
+        };
+      }
+      if (key === "jp_output") {
+        const p = getJpOutputProgress();
+        return {
+          ...base,
+          desc: p.total > 0
+            ? `完成本页 1 轮变形反射并提交 ${p.total} 句中译日造句后自动打卡。`
+            : base.desc,
+        };
+      }
+      if (key === "jp_listen") {
+        const p = getJpListenProgress();
+        const parts = [];
+        if (p.listenTotal > 0) parts.push(`${p.useQr ? "即时应答" : "对话理解"} ${p.listenTotal} 题`);
+        if (p.phonTotal > 0) parts.push(`${p.phonTotal} 组长促音辨音`);
+        return {
+          ...base,
+          desc: parts.length ? `完成当日${parts.join("及")}。` : base.desc,
+        };
+      }
+      return base;
+    }
     const NEXT_PRIORITY = ["en_reading", "en_listen", "en_output", "en_speaking", "jp_read", "jp_grammar", "jp_output", "jp_listen", "en_vocab", "jp_vocab"];
     let enWritingSubmittedToday = false;
     let jpOutputSubmittedToday = false;
@@ -383,7 +484,7 @@
           nextBtn.dataset.jumpTarget = "";
           nextBtn.hidden = false;
         } else {
-          const meta = NEXT_ACTION_META[nextKey];
+          const meta = getNextActionMeta(nextKey);
           nextTitle.textContent = meta.title;
           nextDesc.textContent = meta.desc;
           if (meta.tab) {
@@ -616,21 +717,6 @@
     });
 
     // Real-history-driven spaced review queue
-    let todayStudyDataCache;
-    function loadTodayStudyData() {
-      if (todayStudyDataCache !== undefined) return todayStudyDataCache;
-      const el = document.getElementById("today-study-data");
-      if (!el) {
-        todayStudyDataCache = null;
-        return null;
-      }
-      try {
-        todayStudyDataCache = JSON.parse(el.textContent || "{}");
-      } catch (_) {
-        todayStudyDataCache = null;
-      }
-      return todayStudyDataCache;
-    }
     function nextCardUpdatedAt(prevUpdatedAt) {
       const prevMs = window.__SYNC_MERGE__?.parseTs
         ? window.__SYNC_MERGE__.parseTs(prevUpdatedAt)
@@ -679,6 +765,96 @@
     let cloudHasMoreArchived = false;
     let cloudArchivedTotal = 0;
     let loadingAllArchived = false;
+    let activeReviewFilter = "all";
+    const reviewUnsavedDrafts = new Map();
+    const ATOMIC_SUB_KIND_LABELS = {
+      en_cw: "补全单词",
+      en_builder: "英语连词",
+      en_quote: "阅读定位句",
+      jp_vocab: "日语词汇",
+      jp_cloze: "日语助词",
+      jp_builder: "日语拼句",
+      jp_drill: "日语变形",
+      jp_quote: "听力/读解定位句",
+    };
+    function getEffectiveCardType(item) {
+      if (window.__SYNC_MERGE__?.resolveCardType) {
+        return window.__SYNC_MERGE__.resolveCardType(item);
+      }
+      return item?.card_type === "atomic" ? "atomic" : "writing";
+    }
+    function getEffectiveSubKind(item) {
+      if (window.__SYNC_MERGE__?.resolveCardSubKind) {
+        return window.__SYNC_MERGE__.resolveCardSubKind(item);
+      }
+      if (item?.sub_kind) return String(item.sub_kind);
+      if (item?.kind === "jp") return "jp_translation";
+      return item?.writing_mode === "essay" || String(item?.id || "").startsWith("en_essay_")
+        ? "en_essay"
+        : "en_translation";
+    }
+    function syncQuoteBookmarkButtons(historyOpt) {
+      const btns = Array.from(document.querySelectorAll(".quote-bookmark-btn[data-quote-id]"));
+      if (!btns.length) return;
+      const list = Array.isArray(historyOpt) ? historyOpt : loadJSON(historyKey, []);
+      const ids = new Set((Array.isArray(list) ? list : []).filter((x) => x && x.id).map((x) => x.id));
+      btns.forEach((btn) => {
+        const subKind = btn.dataset.quoteSubKind || "en_quote";
+        const qId = `${subKind}_${RUN_DATE}_${btn.dataset.quoteId}`;
+        const saved = ids.has(qId);
+        btn.classList.toggle("is-saved", saved);
+        btn.textContent = saved ? "已加入复习 ✓" : "+ 收藏定位句到复习";
+      });
+    }
+    function runLegacyDuplicateCleanup(applyArchive) {
+      const fsrsApi = window.__SYNC_MERGE__;
+      const statusEl = document.getElementById("backup-status");
+      const raw = loadJSON(historyKey, []);
+      const list = Array.isArray(raw) ? raw : [];
+      if (!fsrsApi?.findNearDuplicateReviewCards) {
+        if (statusEl) statusEl.textContent = "去重模块未加载";
+        return 0;
+      }
+      if (!applyArchive) {
+        const det = fsrsApi.findNearDuplicateReviewCards(list);
+        renderReviewQueue();
+        if (statusEl) {
+          statusEl.textContent = det.count > 0
+            ? `发现 ${det.count} 张重复旧卡，可点击上方横幅一键归档`
+            : "未发现重复旧造句卡 ✓";
+        }
+        return det.count;
+      }
+      const res = fsrsApi.dedupeNearDuplicateReviewCards(list, RUN_DATE);
+      if (!res.count) {
+        renderReviewQueue();
+        if (statusEl) statusEl.textContent = "未发现重复旧造句卡 ✓";
+        return 0;
+      }
+      res.archivedCards.forEach((c) => reviewUnsavedDrafts.delete(c.id));
+      saveJSON(historyKey, res.nextCards);
+      syncToCloud({ action: "bulk_import", history: res.archivedCards });
+      renderReviewQueue();
+      if (statusEl) statusEl.textContent = `已归档 ${res.count} 张重复旧卡并同步云端 ✓`;
+      return res.count;
+    }
+    const reviewFilterBar = document.getElementById("review-filter-bar");
+    if (reviewFilterBar) {
+      reviewFilterBar.querySelectorAll("[data-review-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeReviewFilter = btn.dataset.reviewFilter || "all";
+          renderReviewQueue();
+        });
+      });
+    }
+    const reviewDedupeBtn = document.getElementById("review-dedupe-btn");
+    if (reviewDedupeBtn) {
+      reviewDedupeBtn.addEventListener("click", () => runLegacyDuplicateCleanup(true));
+    }
+    const checkDupBtn = document.getElementById("check-review-duplicates");
+    if (checkDupBtn) {
+      checkDupBtn.addEventListener("click", () => runLegacyDuplicateCleanup(false));
+    }
 
     function mergeHistoryLists(localList, incomingList) {
       if (window.__SYNC_MERGE__?.mergeReviewCardLists) {
@@ -717,10 +893,57 @@
       const raw = loadJSON(historyKey, []);
       const history = Array.isArray(raw) ? raw.filter((x) => x && x.id && x.completed_date) : [];
       const due = history.filter((x) => !x.archived && x.next_review_date && x.next_review_date <= RUN_DATE);
+      const writingDue = due.filter((x) => getEffectiveCardType(x) === "writing");
+      const enAtomicDue = due.filter((x) => getEffectiveCardType(x) === "atomic" && x.kind !== "jp");
+      const jpAtomicDue = due.filter((x) => getEffectiveCardType(x) === "atomic" && x.kind === "jp");
+      const filteredDue = activeReviewFilter === "writing"
+        ? writingDue
+        : activeReviewFilter === "en_atomic"
+          ? enAtomicDue
+          : activeReviewFilter === "jp_atomic"
+            ? jpAtomicDue
+            : due;
       const localArchivedCount = history.filter((x) => x.archived).length;
       const effectiveArchivedTotal = Math.max(localArchivedCount, cloudArchivedTotal);
       const hiddenArchivedGap = Math.max(0, effectiveArchivedTotal - localArchivedCount);
       const effectiveTotalCount = history.length + hiddenArchivedGap;
+
+      const filterCounts = {
+        all: due.length,
+        writing: writingDue.length,
+        en_atomic: enAtomicDue.length,
+        jp_atomic: jpAtomicDue.length,
+      };
+      const filterLabels = {
+        all: `全部 (${filterCounts.all})`,
+        writing: `写作·造句 (${filterCounts.writing})`,
+        en_atomic: `英语错题 (${filterCounts.en_atomic})`,
+        jp_atomic: `日语错题 (${filterCounts.jp_atomic})`,
+      };
+      const fBar = document.getElementById("review-filter-bar");
+      if (fBar) {
+        fBar.querySelectorAll("[data-review-filter]").forEach((btn) => {
+          const fk = btn.dataset.reviewFilter || "all";
+          const on = fk === activeReviewFilter;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", on ? "true" : "false");
+          if (filterLabels[fk]) btn.textContent = filterLabels[fk];
+        });
+      }
+
+      const dedupeBanner = document.getElementById("review-dedupe-banner");
+      const dedupeText = document.getElementById("review-dedupe-text");
+      if (dedupeBanner && dedupeText) {
+        const dupInfo = window.__SYNC_MERGE__?.findNearDuplicateReviewCards
+          ? window.__SYNC_MERGE__.findNearDuplicateReviewCards(history)
+          : { count: 0 };
+        if (dupInfo.count > 0) {
+          dedupeText.textContent = `发现 ${dupInfo.count} 张高度相似的旧造句卡`;
+          dedupeBanner.hidden = false;
+        } else {
+          dedupeBanner.hidden = true;
+        }
+      }
 
       if (pillEl) pillEl.textContent = `${due.length} 题待复习`;
       if (badgeEl) {
@@ -730,27 +953,37 @@
       const teaserCard = document.getElementById("today-review-summary");
       if (teaserCard) teaserCard.classList.toggle("has-due", due.length > 0);
       if (teaserEl) {
-        teaserEl.textContent = due.length
-          ? `今日有 ${due.length} 条到期回译任务等你验收。`
-          : "今日暂无待复习内容，完成任意句子输出后将自动排入明日复习。";
+        if (due.length) {
+          const parts = [];
+          if (writingDue.length) parts.push(`写作·造句 ${writingDue.length}`);
+          if (enAtomicDue.length) parts.push(`英语错题 ${enAtomicDue.length}`);
+          if (jpAtomicDue.length) parts.push(`日语错题 ${jpAtomicDue.length}`);
+          teaserEl.textContent = `今日待复习 ${due.length} 题（${parts.join(" · ")}）`;
+        } else {
+          teaserEl.textContent = "今日暂无待复习内容，完成任意句子输出后将自动排入明日复习。";
+        }
       }
-      if (emptyEl) emptyEl.hidden = due.length > 0;
+      if (emptyEl) emptyEl.hidden = filteredDue.length > 0;
       if (histCountEl) histCountEl.textContent = String(effectiveTotalCount);
+      syncQuoteBookmarkButtons(history);
 
       if (listEl) {
-        const preservedDrafts = new Map();
         listEl.querySelectorAll(".review-card[data-review-id]").forEach((existingCard) => {
           const boxEl = existingCard.querySelector("textarea.draft-box");
           if (boxEl && existingCard.dataset.reviewId) {
-            preservedDrafts.set(existingCard.dataset.reviewId, boxEl.value);
+            reviewUnsavedDrafts.set(existingCard.dataset.reviewId, boxEl.value);
           }
         });
         listEl.innerHTML = "";
         const listFrag = document.createDocumentFragment();
-        due.forEach((item) => {
+        filteredDue.forEach((item) => {
+          const isAtomic = getEffectiveCardType(item) === "atomic";
+          const subKind = getEffectiveSubKind(item);
           const card = document.createElement("div");
-          card.className = "review-card";
+          card.className = isAtomic ? "review-card review-card--atomic" : "review-card";
           card.dataset.reviewId = item.id;
+          card.dataset.cardType = isAtomic ? "atomic" : "writing";
+          card.dataset.subKind = subKind;
 
           const fsrsApi = window.__SYNC_MERGE__;
           const fsrsState = fsrsApi?.initFsrsState
@@ -766,6 +999,141 @@
             ? "新卡"
             : `稳定度 ${fsrsState.fsrs_stability >= 10 ? Math.round(fsrsState.fsrs_stability) : fsrsState.fsrs_stability.toFixed(1)} 天`;
           const lapseLabel = fsrsState.fsrs_lapses > 0 ? ` · 遗忘 ${fsrsState.fsrs_lapses} 次` : "";
+
+          const preview = fsrsApi?.previewFsrsIntervals
+            ? fsrsApi.previewFsrsIntervals(item, RUN_DATE)
+            : {
+                1: { interval_days: 1, graduated: false },
+                2: { interval_days: 1, graduated: false },
+                3: { interval_days: 3, graduated: false },
+                4: { interval_days: 7, graduated: false },
+              };
+
+          const buildRatingBar = (getDraftValue) => {
+            const bar = document.createElement("div");
+            bar.className = "fsrs-rating-bar";
+            const btns = [];
+            const ratingSpecs = [
+              { rating: 1, label: "忘了 Again", cls: "fsrs-again" },
+              { rating: 2, label: "吃力 Hard", cls: "fsrs-hard" },
+              { rating: 3, label: "记住了 Good", cls: "fsrs-good" },
+              { rating: 4, label: "秒答 Easy", cls: "fsrs-easy" },
+            ];
+            ratingSpecs.forEach(({ rating, label, cls }) => {
+              const step = preview[rating] || { interval_days: 1, graduated: false };
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = `tool-toggle fsrs-btn ${cls}`;
+              btn.dataset.fsrsRating = String(rating);
+              const lblSpan = document.createElement("span");
+              lblSpan.className = "fsrs-label";
+              lblSpan.textContent = label;
+              const ivlSpan = document.createElement("small");
+              ivlSpan.className = "fsrs-interval";
+              ivlSpan.textContent = `(${step.interval_days}天)`;
+              btn.appendChild(lblSpan);
+              btn.appendChild(ivlSpan);
+              btn.addEventListener("click", () => {
+                const latestDraft = getDraftValue ? String(getDraftValue() || "").trim() : "";
+                const baseCard = latestDraft ? { ...item, user_draft: latestDraft } : item;
+                const updated = fsrsApi?.scheduleFsrsCard
+                  ? fsrsApi.scheduleFsrsCard(baseCard, rating, RUN_DATE)
+                  : {
+                      ...baseCard,
+                      passed_count: rating === 1 ? 0 : (item.passed_count || 0) + 1,
+                      fsrs_reps: (fsrsState.fsrs_reps || 0) + 1,
+                      fsrs_lapses: (fsrsState.fsrs_lapses || 0) + (rating === 1 ? 1 : 0),
+                      last_review_date: RUN_DATE,
+                      interval_days: step.interval_days,
+                      archived: false,
+                      next_review_date: addDays(RUN_DATE, step.interval_days),
+                      updated_at: nextCardUpdatedAt(item.updated_at),
+                    };
+                reviewUnsavedDrafts.delete(item.id);
+                upsertStudyHistory(updated);
+                renderReviewQueue();
+              });
+              btns.push(btn);
+              bar.appendChild(btn);
+            });
+            return { bar, btns };
+          };
+
+          const archiveBtn = document.createElement("button");
+          archiveBtn.type = "button";
+          archiveBtn.className = "tool-toggle";
+          archiveBtn.textContent = "归档";
+          archiveBtn.addEventListener("click", () => {
+            const archivedCard = fsrsApi?.archiveReviewCard
+              ? fsrsApi.archiveReviewCard(item, RUN_DATE)
+              : { ...item, archived: true, next_review_date: "", updated_at: nextCardUpdatedAt(item.updated_at) };
+            reviewUnsavedDrafts.delete(item.id);
+            upsertStudyHistory(archivedCard);
+            renderReviewQueue();
+          });
+
+          if (isAtomic) {
+            const head = document.createElement("div");
+            head.className = "atomic-card-head";
+            const badge = document.createElement("span");
+            badge.className = item.kind === "jp" ? "atomic-badge is-jp" : "atomic-badge";
+            badge.textContent = ATOMIC_SUB_KIND_LABELS[subKind] || (item.kind === "jp" ? "日语错题" : "英语错题");
+            const stabTag = document.createElement("span");
+            stabTag.className = "badge-tag";
+            stabTag.textContent = `${stabLabel}${lapseLabel}`;
+            head.appendChild(badge);
+            head.appendChild(stabTag);
+
+            const promptWrap = document.createElement("div");
+            promptWrap.className = "prompt-stage";
+            const promptP = document.createElement("p");
+            promptP.className = "atomic-prompt";
+            if (item.kind === "jp") promptP.lang = "ja";
+            promptP.textContent = item.prompt || "";
+            promptWrap.appendChild(promptP);
+
+            const revealRow = document.createElement("div");
+            revealRow.className = "action-row";
+            const revealBtn = document.createElement("button");
+            revealBtn.type = "button";
+            revealBtn.className = "copy-btn atomic-reveal-btn";
+            revealBtn.textContent = "查看答案与解析";
+            revealRow.appendChild(revealBtn);
+
+            const answerBox = document.createElement("div");
+            answerBox.className = "atomic-answer-box";
+            answerBox.hidden = true;
+            const refP = document.createElement("p");
+            refP.className = "ref-text";
+            if (item.kind === "jp") refP.lang = "ja";
+            refP.textContent = item.reference || "";
+            answerBox.appendChild(refP);
+            if (item.hint_note) {
+              const noteP = document.createElement("p");
+              noteP.className = "muted-note";
+              noteP.textContent = item.hint_note;
+              answerBox.appendChild(noteP);
+            }
+            const { bar: atomicRatingBar } = buildRatingBar(null);
+            const atomicActions = document.createElement("div");
+            atomicActions.className = "action-row";
+            atomicActions.appendChild(archiveBtn);
+            answerBox.appendChild(atomicRatingBar);
+            answerBox.appendChild(atomicActions);
+
+            revealBtn.addEventListener("click", () => {
+              const show = answerBox.hidden;
+              answerBox.hidden = !show;
+              revealBtn.textContent = show ? "收起答案与解析" : "查看答案与解析";
+            });
+
+            card.appendChild(head);
+            card.appendChild(promptWrap);
+            card.appendChild(revealRow);
+            card.appendChild(answerBox);
+            listFrag.appendChild(card);
+            return;
+          }
 
           const meta = document.createElement("p");
           meta.className = "meta-line";
@@ -783,9 +1151,12 @@
           box.rows = 3;
           if (item.kind === "jp") box.lang = "ja";
           box.placeholder = "合书盲写回译（写完展开参考核对）...";
-          if (preservedDrafts.has(item.id)) {
-            box.value = preservedDrafts.get(item.id);
+          if (reviewUnsavedDrafts.has(item.id)) {
+            box.value = reviewUnsavedDrafts.get(item.id);
           }
+          box.addEventListener("input", () => {
+            reviewUnsavedDrafts.set(item.id, box.value);
+          });
 
           const details = document.createElement("details");
           details.className = "reveal-box";
@@ -815,64 +1186,11 @@
           gradeWrap.className = "grade-result";
           gradeWrap.hidden = true;
 
-          const preview = fsrsApi?.previewFsrsIntervals
-            ? fsrsApi.previewFsrsIntervals(item, RUN_DATE)
-            : {
-                1: { interval_days: 1, graduated: false },
-                2: { interval_days: 1, graduated: false },
-                3: { interval_days: 3, graduated: false },
-                4: { interval_days: 7, graduated: false },
-              };
-
           const recHint = document.createElement("p");
           recHint.className = "fsrs-rec-hint";
           recHint.hidden = true;
 
-          const ratingBar = document.createElement("div");
-          ratingBar.className = "fsrs-rating-bar";
-          const ratingBtns = [];
-          const ratingSpecs = [
-            { rating: 1, label: "忘了 Again", cls: "fsrs-again" },
-            { rating: 2, label: "吃力 Hard", cls: "fsrs-hard" },
-            { rating: 3, label: "记住了 Good", cls: "fsrs-good" },
-            { rating: 4, label: "秒答 Easy", cls: "fsrs-easy" },
-          ];
-          ratingSpecs.forEach(({ rating, label, cls }) => {
-            const step = preview[rating] || { interval_days: 1, graduated: false };
-            const btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = `tool-toggle fsrs-btn ${cls}`;
-            btn.dataset.fsrsRating = String(rating);
-            const lblSpan = document.createElement("span");
-            lblSpan.className = "fsrs-label";
-            lblSpan.textContent = label;
-            const ivlSpan = document.createElement("small");
-            ivlSpan.className = "fsrs-interval";
-            ivlSpan.textContent = step.graduated ? "(毕业✓)" : `(${step.interval_days}天)`;
-            btn.appendChild(lblSpan);
-            btn.appendChild(ivlSpan);
-            btn.addEventListener("click", () => {
-              const latestDraft = (box.value || "").trim();
-              const baseCard = latestDraft ? { ...item, user_draft: latestDraft } : item;
-              const updated = fsrsApi?.scheduleFsrsCard
-                ? fsrsApi.scheduleFsrsCard(baseCard, rating, RUN_DATE)
-                : {
-                    ...baseCard,
-                    passed_count: rating === 1 ? 0 : (item.passed_count || 0) + 1,
-                    fsrs_reps: (fsrsState.fsrs_reps || 0) + 1,
-                    fsrs_lapses: (fsrsState.fsrs_lapses || 0) + (rating === 1 ? 1 : 0),
-                    last_review_date: RUN_DATE,
-                    interval_days: step.interval_days,
-                    archived: Boolean(step.graduated),
-                    next_review_date: step.graduated ? "" : addDays(RUN_DATE, step.interval_days),
-                    updated_at: nextCardUpdatedAt(item.updated_at),
-                  };
-              upsertStudyHistory(updated);
-              renderReviewQueue();
-            });
-            ratingBtns.push(btn);
-            ratingBar.appendChild(btn);
-          });
+          const { bar: ratingBar, btns: ratingBtns } = buildRatingBar(() => box.value);
 
           const actions = document.createElement("div");
           actions.className = "action-row";
@@ -937,18 +1255,6 @@
               gradeBtn.disabled = false;
               gradeBtn.textContent = origLabel;
             }
-          });
-
-          const archiveBtn = document.createElement("button");
-          archiveBtn.type = "button";
-          archiveBtn.className = "tool-toggle";
-          archiveBtn.textContent = "归档";
-          archiveBtn.addEventListener("click", () => {
-            const archivedCard = fsrsApi?.archiveReviewCard
-              ? fsrsApi.archiveReviewCard(item, RUN_DATE)
-              : { ...item, archived: true, next_review_date: "", updated_at: nextCardUpdatedAt(item.updated_at) };
-            upsertStudyHistory(archivedCard);
-            renderReviewQueue();
           });
 
           actions.appendChild(gradeBtn);
@@ -1073,6 +1379,8 @@
         upsertStudyHistory({
           id: `en_${RUN_DATE}`,
           kind: "en",
+          card_type: "writing",
+          sub_kind: "en_translation",
           source_date: RUN_DATE,
           prompt: en.cn_prompt || (document.getElementById("en-cn-prompt")?.textContent || "").trim(),
           reference: en.reference_en || "",
@@ -1114,6 +1422,8 @@
           entriesToSave.push({
             id: `jp_${RUN_DATE}_${i}`,
             kind: "jp",
+            card_type: "writing",
+            sub_kind: "jp_translation",
             source_date: RUN_DATE,
             prompt: item.cn_prompt || "",
             reference: `${item.polite_jp || ""}${item.polite_kana ? "（" + item.polite_kana + "）" : ""}`,

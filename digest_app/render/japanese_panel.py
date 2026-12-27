@@ -466,6 +466,15 @@ def _jp_quick_response_html(qr_items: list[dict[str, Any]]) -> str:
                 <p><strong>发起句：</strong><span lang="ja">{escape(prompt_jp)}</span>（{escape(prompt_cn)}）</p>
                 <ul class="detail-list">{''.join(reveal_opts)}</ul>
                 <p class="muted-note">{exp}</p>
+                <div class="quiz-feedback-ref">
+                  <button type="button" class="tool-toggle quote-bookmark-btn"
+                          data-quote-kind="jp"
+                          data-quote-sub-kind="jp_quote"
+                          data-quote-id="jp_qr_{idx}"
+                          data-quote-ref="{escape(f"{prompt_jp} → {opts[ans_idx] if 0 <= ans_idx < len(opts) else ''}", quote=True)}"
+                          data-quote-note="{escape(str(item.get('explanation_cn', '')).strip(), quote=True)}"
+                          data-quote-prompt="{escape(prompt_cn or '即时应答定位句', quote=True)}">+ 收藏定位句到复习</button>
+                </div>
               </div>
             </div>
             """

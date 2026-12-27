@@ -903,3 +903,116 @@ class PlaywrightE2ETests(unittest.TestCase):
                         jp_hist_row = page.locator(".review-history-row", has_text="我每天在图书馆学习日语。")
                         jp_hist_row.get_by_role("button", name="重学").click()
                         page.locator('.review-card[data-review-id="jp_fsrs_e2e"]').wait_for(state="visible", timeout=3000)
+
+    def test_phase1_atomic_mistakes_filters_quotes_and_dedupe(self) -> None:
+        with self._open_page(width=1440, height=900) as page:
+            # 1) Manual reading quote bookmark saves lightweight atomic card
+            page.locator('.nav-button[data-tab="english"]').click()
+            en_read_card = page.locator('[data-quiz-card="en_read-0"]')
+            en_read_card.locator(".quiz-option").first.click()
+            q_btn = en_read_card.locator(".quote-bookmark-btn")
+            q_btn.wait_for(state="visible", timeout=3000)
+            self.assertEqual(q_btn.inner_text().strip(), "+ 收藏定位句到复习")
+            q_btn.click()
+            self.assertEqual(q_btn.inner_text().strip(), "已加入复习 ✓")
+
+            # 2) Complete the Words miss auto-ingests atomic card with single blanked sentence
+            cw_first = page.locator(".cw-input").first
+            expected_ans = cw_first.get_attribute("data-answer") or ""
+            cw_word = (cw_first.get_attribute("data-full-word") or "").lower()
+            cw_first.fill("zzz" if expected_ans.lower() != "zzz" else "xxx")
+            page.locator("#cw-check-btn").click()
+
+            # 3) JP vocab miss auto-ingests atomic card
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            jp_v_card = page.locator('[data-quiz-card="jp_voca-0"]')
+            jp_v_opts = jp_v_card.locator(".quiz-option")
+            wrong_idx = next(
+                i for i in range(jp_v_opts.count())
+                if str(i) != (jp_v_opts.nth(i).get_attribute("data-correct-index") or "0")
+            )
+            jp_v_opts.nth(wrong_idx).click()
+
+            # Verify stored atomic cards & check Review panel filters + draft preservation + duplicate banner
+            history = page.evaluate("() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')")
+            ids = {c["id"]: c for c in history}
+            self.assertIn(f"en_quote_{DEMO_DATE}_en_read_0", ids)
+            self.assertEqual(ids[f"en_quote_{DEMO_DATE}_en_read_0"]["card_type"], "atomic")
+            self.assertIn(f"en_cw_{DEMO_DATE}_{cw_word}", ids)
+            self.assertIn("___", ids[f"en_cw_{DEMO_DATE}_{cw_word}"]["prompt"])
+            self.assertIn(f"jp_vocab_{DEMO_DATE}_0", ids)
+
+            # Seed 2 near-duplicate writing cards + make atomic cards due today
+            page.evaluate(
+                """(demoDate) => {
+                    const list = JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')
+                      .map(c => ({ ...c, next_review_date: demoDate }));
+                    list.push(
+                      {
+                        id: 'jp_dup_1', kind: 'jp', card_type: 'writing', sub_kind: 'jp_translation',
+                        prompt: '我每天在学校图书馆学习日语。',
+                        reference: '毎日学校の図書館で日本語を勉強します。',
+                        completed_date: '2026-12-10', next_review_date: demoDate,
+                        fsrs_reps: 1, fsrs_stability: 2, archived: false, updated_at: '2026-12-11T08:00:00.000Z'
+                      },
+                      {
+                        id: 'jp_dup_2', kind: 'jp', card_type: 'writing', sub_kind: 'jp_translation',
+                        prompt: '我每天在图书馆学习日语',
+                        reference: '毎日学校の図書館で日本語を勉強します。',
+                        completed_date: '2026-12-12', next_review_date: demoDate,
+                        fsrs_reps: 3, fsrs_stability: 12, archived: false, updated_at: '2026-12-15T08:00:00.000Z'
+                      }
+                    );
+                    localStorage.setItem('db_study_history_v1', JSON.stringify(list));
+                }""",
+                DEMO_DATE,
+            )
+            page.reload(wait_until="networkidle")
+
+            # Today teaser shows category breakdown
+            teaser = page.locator("#today-review-text").inner_text()
+            self.assertIn("写作·造句", teaser)
+            self.assertIn("英语错题", teaser)
+            self.assertIn("日语错题", teaser)
+
+            page.locator('.nav-button[data-tab="review"]').click()
+            # Filter pill counts & draft preservation across switches
+            self.assertIn("写作·造句 (2)", page.locator('[data-review-filter="writing"]').inner_text())
+            w_card = page.locator('.review-card[data-review-id="jp_dup_2"]')
+            w_card.locator("textarea.draft-box").fill("毎日図書館で")
+
+            page.locator('[data-review-filter="en_atomic"]').click()
+            atomic_card = page.locator(f'.review-card[data-review-id="en_cw_{DEMO_DATE}_{cw_word}"]')
+            self.assertEqual(atomic_card.locator("textarea.draft-box").count(), 0)
+            self.assertEqual(atomic_card.get_by_role("button", name="AI 拆骨批改").count(), 0)
+            self.assertTrue(atomic_card.locator(".atomic-answer-box").is_hidden())
+            atomic_card.locator(".atomic-reveal-btn").click()
+            self.assertTrue(atomic_card.locator(".atomic-answer-box").is_visible())
+            self.assertEqual(atomic_card.locator(".fsrs-btn").count(), 4)
+            self.assertNotIn("毕业✓", atomic_card.locator(".fsrs-rating-bar").inner_text())
+
+            # Switch back to writing filter: unsaved draft must persist!
+            page.locator('[data-review-filter="writing"]').click()
+            self.assertEqual(
+                page.locator('.review-card[data-review-id="jp_dup_2"] textarea.draft-box').input_value(),
+                "毎日図書館で",
+            )
+
+            # Duplicate banner detects 1 near-duplicate and archives loser cleanly
+            banner = page.locator("#review-dedupe-banner")
+            self.assertTrue(banner.is_visible())
+            self.assertIn("1 张", banner.inner_text())
+            page.locator("#review-dedupe-btn").click()
+            self.assertTrue(banner.is_hidden())
+            self.assertIn("已归档 1 张重复旧卡并同步云端 ✓", page.locator("#backup-status").inner_text())
+            self.assertEqual(page.locator('.review-card[data-review-id="jp_dup_1"]').count(), 0)
+            self.assertEqual(page.locator('.review-card[data-review-id="jp_dup_2"]').count(), 1)
+
+            # Anki TSV includes hierarchical sub-kind tags
+            with page.expect_download() as dl_info:
+                page.locator("#export-anki-tsv").click()
+            tsv_text = Path(dl_info.value.path()).read_text(encoding="utf-8")
+            self.assertIn("daily-brief::en::cw", tsv_text)
+            self.assertIn("daily-brief::jp::vocab", tsv_text)
+            self.assertIn("daily-brief::en::quote", tsv_text)
+            self.assertIn("daily-brief::jp::writing", tsv_text)
