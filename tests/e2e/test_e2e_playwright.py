@@ -1196,17 +1196,58 @@ class PlaywrightE2ETests(unittest.TestCase):
 
     def test_two_stage_translation_blind_jp_and_stepper_ui(self) -> None:
         with self._open_page(width=390, height=844) as page:
-            # 1) Single-question stepper on JP Vocab (only 1 card visible initially, pill jump, expand all)
+            # 1) Single-question stepper on JP Vocab: permanent footer, no .q-stepper-next-row, prev/next/counter/primary highlight
             page.locator('.nav-button[data-tab="japanese"]').click()
+            self.assertEqual(page.locator(".q-stepper-next-row").count(), 0)
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_visible())
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_hidden())
             jp_v_stepper = page.locator('[data-stepper-group="jp_voca"]')
-            jp_v_stepper.locator('[data-stepper-idx="1"]').click()
+            jp_v_footer = page.locator('[data-stepper-footer="jp_voca"]')
+            prev_btn = jp_v_footer.locator('[data-stepper-prev="jp_voca"]')
+            next_btn = jp_v_footer.locator('[data-stepper-next="jp_voca"]')
+            counter_el = jp_v_footer.locator('[data-stepper-counter="jp_voca"]')
+            self.assertTrue(jp_v_footer.is_visible())
+            self.assertTrue(prev_btn.is_disabled())
+            self.assertFalse(next_btn.is_disabled())
+            self.assertEqual(counter_el.inner_text().strip(), "第 1 / 4 题")
+            self.assertEqual(next_btn.inner_text().strip(), "下一题 →")
+            self.assertNotIn("is-primary", next_btn.get_attribute("class") or "")
+
+            # Answer Q1 -> next_btn becomes primary while keeping exact label "下一题 →"
+            page.locator('[data-quiz-card="jp_voca-0"] .quiz-option').first.click()
+            self.assertIn("is-primary", next_btn.get_attribute("class") or "")
+            self.assertEqual(next_btn.inner_text().strip(), "下一题 →")
+
+            # Navigate forward & back via footer controls
+            next_btn.click()
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_visible())
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_hidden())
+            self.assertFalse(prev_btn.is_disabled())
+            self.assertEqual(counter_el.inner_text().strip(), "第 2 / 4 题")
+            prev_btn.click()
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_visible())
+            self.assertEqual(counter_el.inner_text().strip(), "第 1 / 4 题")
+
+            # Answer remaining questions (2, 3, 4) -> Q1 must STILL say "下一题 →", Q4 disables next_btn
+            for q_idx in (1, 2, 3):
+                jp_v_stepper.locator(f'[data-stepper-idx="{q_idx}"]').click()
+                page.locator(f'[data-quiz-card="jp_voca-{q_idx}"] .quiz-option').first.click()
+            self.assertEqual(counter_el.inner_text().strip(), "第 4 / 4 题")
+            self.assertTrue(next_btn.is_disabled())
+            self.assertEqual(next_btn.inner_text().strip(), "下一题 →")
+            jp_v_stepper.locator('[data-stepper-idx="0"]').click()
+            self.assertEqual(next_btn.inner_text().strip(), "下一题 →")
+            self.assertNotIn("展开全部复盘", next_btn.inner_text())
+            self.assertIn("is-primary", next_btn.get_attribute("class") or "")
+
+            # Expand all hides footer; collapsing brings footer back
             jp_v_stepper.locator('[data-stepper-toggle="jp_voca"]').click()
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_visible())
             self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_visible())
+            self.assertTrue(jp_v_footer.is_hidden())
+            self._assert_no_overflow_or_nav_clipping(page, "mobile390:jp-stepper-expanded")
+            jp_v_stepper.locator('[data-stepper-toggle="jp_voca"]').click()
+            self.assertTrue(jp_v_footer.is_visible())
             self._assert_no_overflow_or_nav_clipping(page, "mobile390:jp-stepper")
 
             # 2) Blind-first JP dialogue drawer is collapsed by default when dialogue mode is rendered

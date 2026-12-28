@@ -185,10 +185,11 @@
     });
 
     const questionSteppers = new Map();
-    function initQuestionStepper({ groupId, cards, isLocked, isCorrect, getFeedback }) {
+    function initQuestionStepper({ groupId, cards, isLocked, isCorrect }) {
       const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
       if (!groupId || list.length <= 1) return null;
       const firstCard = list[0];
+      const lastCard = list[list.length - 1];
       const parent = firstCard.parentNode;
       if (!parent) return null;
 
@@ -237,38 +238,42 @@
       bar.appendChild(toggleBtn);
       parent.insertBefore(bar, firstCard);
 
-      const nextRows = list.map((card, i) => {
-        const fb = typeof getFeedback === "function" ? getFeedback(card) : null;
-        if (!fb) return null;
-        const row = document.createElement("div");
-        row.className = "q-stepper-next-row";
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "tool-toggle q-stepper-next-btn";
-        btn.dataset.stepperNext = groupId;
-        btn.textContent = "下一题 →";
-        btn.addEventListener("click", () => {
-          const allDone = list.every((c) => Boolean(isLocked(c)));
-          if (allDone) {
-            expandAll = true;
-            sync(false);
-            return;
-          }
-          let nextIdx = -1;
-          for (let step = 1; step < list.length; step += 1) {
-            const cand = (i + step) % list.length;
-            if (!isLocked(list[cand])) {
-              nextIdx = cand;
-              break;
-            }
-          }
-          activeIdx = nextIdx >= 0 ? nextIdx : (i + 1) % list.length;
+      const footer = document.createElement("div");
+      footer.className = "q-stepper-footer";
+      footer.dataset.stepperFooter = groupId;
+
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "tool-toggle q-stepper-prev-btn";
+      prevBtn.dataset.stepperPrev = groupId;
+      prevBtn.textContent = "← 上一题";
+      prevBtn.addEventListener("click", () => {
+        if (activeIdx > 0) {
+          activeIdx -= 1;
           sync(false);
-        });
-        row.appendChild(btn);
-        fb.appendChild(row);
-        return { row, btn };
+        }
       });
+
+      const counterEl = document.createElement("span");
+      counterEl.className = "q-stepper-counter";
+      counterEl.dataset.stepperCounter = groupId;
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "tool-toggle q-stepper-next-btn";
+      nextBtn.dataset.stepperNext = groupId;
+      nextBtn.textContent = "下一题 →";
+      nextBtn.addEventListener("click", () => {
+        if (activeIdx < list.length - 1) {
+          activeIdx += 1;
+          sync(false);
+        }
+      });
+
+      footer.appendChild(prevBtn);
+      footer.appendChild(counterEl);
+      footer.appendChild(nextBtn);
+      parent.insertBefore(footer, lastCard.nextSibling);
 
       function sync(selectFirstUnanswered = false) {
         if (selectFirstUnanswered) {
@@ -276,7 +281,6 @@
           activeIdx = firstOpen >= 0 ? firstOpen : 0;
         }
         if (activeIdx < 0 || activeIdx >= list.length) activeIdx = 0;
-        const allDone = list.every((c) => Boolean(isLocked(c)));
         pillBtns.forEach((pill, i) => {
           const locked = Boolean(isLocked(list[i]));
           const ok = locked && Boolean(isCorrect(list[i]));
@@ -291,11 +295,12 @@
         });
         toggleBtn.textContent = expandAll ? "单题模式" : "展开全部";
         toggleBtn.setAttribute("aria-pressed", expandAll ? "true" : "false");
-        nextRows.forEach((nr) => {
-          if (!nr) return;
-          nr.row.hidden = expandAll;
-          nr.btn.textContent = allDone ? "展开全部复盘" : "下一题 →";
-        });
+        footer.hidden = expandAll;
+        prevBtn.disabled = activeIdx <= 0;
+        counterEl.textContent = `第 ${activeIdx + 1} / ${list.length} 题`;
+        nextBtn.disabled = activeIdx >= list.length - 1;
+        const currentAnswered = Boolean(isLocked(list[activeIdx]));
+        nextBtn.classList.toggle("is-primary", currentAnswered && activeIdx < list.length - 1);
       }
 
       const api = { sync };

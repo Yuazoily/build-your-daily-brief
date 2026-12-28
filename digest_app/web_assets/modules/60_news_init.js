@@ -346,7 +346,6 @@
         cards: jpVocabCards,
         isLocked: (c) => c.dataset.locked === "1",
         isCorrect: (c) => c.dataset.answeredCorrect === "1",
-        getFeedback: (c) => c.querySelector(".quiz-feedback"),
       });
     }
     initialHydrating = false;
