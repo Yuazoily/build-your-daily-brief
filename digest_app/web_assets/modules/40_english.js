@@ -498,6 +498,7 @@
         if (c.dataset.answeredCorrect === "1") ok += 1;
       });
       if (enBuilderScoreEl) enBuilderScoreEl.textContent = `${ok} / ${enBuilderCards.length}`;
+      if (typeof questionSteppers !== "undefined") questionSteppers.get("en_builder")?.sync(false);
       maybeCompleteEnOutput(allowAutoComplete);
     }
 
@@ -586,7 +587,12 @@
       slotsEl.classList.add(isOk ? "is-correct" : "is-wrong");
       checkBtn.disabled = true;
       const verdict = fb.querySelector(".quiz-verdict");
-      if (verdict) verdict.textContent = isOk ? "语序完全正确 ✓（全对得分）" : "语序有误：请核对参考句与干扰词提示";
+      if (verdict) {
+        const hasDist = Boolean(String(card.dataset.enDistractor || "").trim());
+        verdict.textContent = isOk
+          ? "语序完全正确 ✓（全对得分）"
+          : (hasDist ? "语序有误：请核对参考句与干扰词提示" : "语序有误：请核对参考句与解析");
+      }
       fb.hidden = false;
       if (persist) {
         const saved = loadJSON(enBuilderKey, {});
@@ -682,6 +688,15 @@
           gradeEnBuilderCard(idx, savedEnBuilder[idx], false);
         }
       });
+      if (typeof initQuestionStepper === "function") {
+        initQuestionStepper({
+          groupId: "en_builder",
+          cards: enBuilderCards,
+          isLocked: (c) => c.dataset.locked === "1",
+          isCorrect: (c) => c.dataset.answeredCorrect === "1",
+          getFeedback: (c) => c.querySelector(".quiz-feedback"),
+        });
+      }
     }
 
     document.querySelectorAll(".en-repeat-text-toggle").forEach((btn) => {
@@ -1734,7 +1749,7 @@
             const doneCb = dailyCheckByKey.get("en_output");
             statusEl.textContent = doneCb && doneCb.checked
               ? ""
-              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
+              : "评分完成；可点击「加入明日复习并打卡」收录本次作文";
           }
           renderGradeResult(outEl, resp.result, "en", { model: resp.model, userDraft: draft });
           if (resp.result?.corrected_en) {

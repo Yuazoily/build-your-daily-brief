@@ -157,7 +157,7 @@
         if (p.blankTotal > 0) parts.push(`听写 ${p.blankTotal} 空`);
         return {
           ...base,
-          title: p.listenTotal > 0 ? `英语听力精练（${p.listenTotal}题）` : base.title,
+          title: base.title,
           desc: parts.length
             ? `完成今日${parts.join("与")}，迅速练出语感。`
             : base.desc,
@@ -254,6 +254,8 @@
 
     function isEnWritingDoneToday() {
       if (enWritingSubmittedToday) return true;
+      const doneMap = loadJSON(transDoneKey, {});
+      if (doneMap && doneMap.en) return true;
       const raw = loadJSON(historyKey, []);
       if (!Array.isArray(raw)) return false;
       const trId = `en_${RUN_DATE}`;
@@ -296,11 +298,15 @@
       if (jpOutputSubmittedToday) return true;
       const total = jpDraftBoxes.length;
       if (!total) return true;
+      const doneMap = loadJSON(transDoneKey, {}) || {};
       const raw = loadJSON(historyKey, []);
-      if (!Array.isArray(raw)) return false;
-      const ids = new Set(raw.filter((it) => it && it.completed_date === RUN_DATE).map((it) => it.id));
+      const ids = new Set(
+        (Array.isArray(raw) ? raw : [])
+          .filter((it) => it && it.completed_date === RUN_DATE)
+          .map((it) => it.id)
+      );
       for (let i = 0; i < total; i += 1) {
-        if (!ids.has(`jp_${RUN_DATE}_${i}`)) return false;
+        if (!doneMap[`jp_${i}`] && !ids.has(`jp_${RUN_DATE}_${i}`)) return false;
       }
       return true;
     }
@@ -647,7 +653,7 @@
       try {
         for (let i = 0; i < localStorage.length; i += 1) {
           const k = localStorage.key(i) || "";
-          const m = k.match(/^db_(tasks|draft|draft_ts|bugs|warmup|quiz|blanks|phon|en_builder|en_cw|en_metrics|jp_builder|jp_cloze|jp_drill|jp_metrics)_(\d{4}-\d{2}-\d{2})(?:_.*)?$/);
+          const m = k.match(/^db_(tasks|draft|draft_ts|bugs|warmup|quiz|blanks|phon|en_builder|en_cw|en_metrics|jp_builder|jp_cloze|jp_drill|jp_metrics|trans_done)_(\d{4}-\d{2}-\d{2})(?:_.*)?$/);
           if (!m) continue;
           const kind = m[1];
           const dt = m[2];
@@ -977,7 +983,7 @@
           if (jpAtomicDue.length) parts.push(`日语错题 ${jpAtomicDue.length}`);
           teaserEl.textContent = `今日待复习 ${due.length} 题（${parts.join(" · ")}）`;
         } else {
-          teaserEl.textContent = "今日暂无待复习内容，完成任意句子输出后将自动排入明日复习。";
+          teaserEl.textContent = "今日暂无待复习内容，可在句子自查或 AI 批改后按需加入复习，错题也会自动收录。";
         }
       }
       if (emptyEl) emptyEl.hidden = filteredDue.length > 0;
@@ -1372,64 +1378,96 @@
       }
     }
 
-    const completeEnBtn = document.getElementById("complete-en-output");
-    if (completeEnBtn) {
-      completeEnBtn.addEventListener("click", () => {
-        const draftBox = document.getElementById("en-draft-box");
-        const statusEl = document.getElementById("en-output-status");
-        const draft = (draftBox?.value || "").trim();
-        if (!draft) {
-          if (statusEl) statusEl.textContent = "请先试写英文草稿，再加入明日复习队列。";
-          if (draftBox) draftBox.focus();
-          return;
-        }
-        const data = loadTodayStudyData();
-        const en = data?.en_translation || {};
-        upsertStudyHistory({
-          id: `en_${RUN_DATE}`,
-          kind: "en",
-          card_type: "writing",
-          sub_kind: "en_translation",
-          source_date: RUN_DATE,
-          prompt: en.cn_prompt || (document.getElementById("en-cn-prompt")?.textContent || "").trim(),
-          reference: en.reference_en || "",
-          hint_note: (en.lego_blocks || []).join(" / "),
-          user_draft: draft,
-          completed_date: RUN_DATE,
-          next_review_date: addDays(RUN_DATE, 1),
-          interval_days: 1,
-          passed_count: 0,
+    const TRANS_ACTION_LABELS = {
+      checkin: "已打卡 ✓",
+      review_4d: "已排入 4 天后复习 ✓",
+      review_1d: "已排入明日复习 ✓",
+    };
+
+    function refreshTranslationDecisionUI() {
+      const doneMap = loadJSON(transDoneKey, {}) || {};
+      document.querySelectorAll(".trans-decision-row[data-trans-decision-row]").forEach((row) => {
+        const key = row.dataset.transDecisionRow || "";
+        const chosen = doneMap[key] || "";
+        row.querySelectorAll(".trans-decision-btn").forEach((btn) => {
+          const active = Boolean(chosen) && btn.dataset.transAction === chosen;
+          btn.classList.toggle("active", active);
+          btn.classList.toggle("is-selected", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
         });
-        enWritingSubmittedToday = true;
-        const eno = getEnOutputProgress();
-        maybeCompleteEnOutput(true);
-        renderReviewQueue();
-        if (statusEl) {
-          statusEl.textContent = eno.allDone
-            ? "已加入明日复习队列并打卡 ✓"
-            : `已加入明日复习队列 ✓；完成本页剩余 ${eno.bTotal - eno.bDone} 道连词成句后自动打卡`;
+      });
+      document.querySelectorAll(".grade-decision-bar[data-grade-decision-key]").forEach((bar) => {
+        const key = bar.dataset.gradeDecisionKey || "";
+        const chosen = doneMap[key] || "";
+        bar.querySelectorAll(".grade-decision-btn").forEach((btn) => {
+          const active = Boolean(chosen) && btn.dataset.gradeDecisionAction === chosen;
+          btn.classList.toggle("is-selected", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        const statusSpan = bar.querySelector(".grade-decision-status");
+        if (statusSpan && chosen && TRANS_ACTION_LABELS[chosen] && !statusSpan.textContent) {
+          statusSpan.textContent = TRANS_ACTION_LABELS[chosen];
+        }
+      });
+      if (doneMap.en) {
+        const enStatus = document.getElementById("en-output-status");
+        if (enStatus && !enStatus.textContent && TRANS_ACTION_LABELS[doneMap.en]) {
+          enStatus.textContent = TRANS_ACTION_LABELS[doneMap.en];
+        }
+      }
+      jpDraftBoxes.forEach((_, idx) => {
+        const chosen = doneMap[`jp_${idx}`];
+        if (!chosen) return;
+        const st = document.querySelector(`[data-jp-decision-status="${idx}"]`);
+        if (st && !st.textContent && TRANS_ACTION_LABELS[chosen]) {
+          st.textContent = TRANS_ACTION_LABELS[chosen];
         }
       });
     }
 
-    const completeJpBtn = document.getElementById("complete-jp-output");
-    if (completeJpBtn) {
-      completeJpBtn.addEventListener("click", () => {
-        const statusEl = document.getElementById("jp-output-status");
-        const data = loadTodayStudyData();
-        const jpList = Array.isArray(data?.jp_translation) ? data.jp_translation : [];
-        const boxes = jpList.map((_, i) => document.querySelector(`[data-draft-key="today_jp_${i}"]`));
-        const drafts = boxes.map((el) => (el?.value || "").trim());
-        if (!drafts.some(Boolean)) {
-          if (statusEl) statusEl.textContent = "请先完成日语造句再提交";
-          if (boxes[0]) boxes[0].focus();
-          return;
-        }
-        const entriesToSave = [];
-        jpList.forEach((item, i) => {
-          if (!drafts[i]) return;
-          entriesToSave.push({
-            id: `jp_${RUN_DATE}_${i}`,
+    function commitTranslationDecision(mode, idx, action, inlineStatusEl = null) {
+      if (!TRANS_ACTION_LABELS[action]) return;
+      const safeMode = mode === "jp" ? "jp" : "en";
+      const safeIdx = Number.isFinite(Number(idx)) ? Number(idx) : 0;
+      const key = safeMode === "jp" ? `jp_${safeIdx}` : "en";
+      const doneMap = loadJSON(transDoneKey, {}) || {};
+      doneMap[key] = action;
+      saveJSON(transDoneKey, doneMap);
+      syncToCloud({
+        action: "daily_patch",
+        date: RUN_DATE,
+        kind: "trans_done",
+        patch: { [key]: action },
+      });
+
+      const baseLabel = TRANS_ACTION_LABELS[action];
+      const data = loadTodayStudyData();
+      if (action === "review_4d" || action === "review_1d") {
+        const days = action === "review_4d" ? 4 : 1;
+        if (safeMode === "en") {
+          const en = data?.en_translation || {};
+          const draftBox = document.getElementById("en-draft-box");
+          upsertStudyHistory({
+            id: `en_${RUN_DATE}`,
+            kind: "en",
+            card_type: "writing",
+            sub_kind: "en_translation",
+            source_date: RUN_DATE,
+            prompt: en.cn_prompt || (document.getElementById("en-cn-prompt")?.textContent || "").trim(),
+            reference: en.reference_en || "",
+            hint_note: (en.skeleton_patterns || en.lego_blocks || []).join(" / "),
+            user_draft: String(draftBox?.value || "").trim(),
+            completed_date: RUN_DATE,
+            next_review_date: addDays(RUN_DATE, days),
+            interval_days: days,
+            passed_count: 0,
+          });
+        } else {
+          const jpList = Array.isArray(data?.jp_translation) ? data.jp_translation : [];
+          const item = jpList[safeIdx] || {};
+          const draftBox = document.querySelector(`[data-draft-key="today_jp_${safeIdx}"]`);
+          upsertStudyHistory({
+            id: `jp_${RUN_DATE}_${safeIdx}`,
             kind: "jp",
             card_type: "writing",
             sub_kind: "jp_translation",
@@ -1438,67 +1476,54 @@
             reference: String(item.polite_jp || "").trim(),
             reference_kana: String(item.polite_kana || "").trim(),
             hint_note: item.particle_breakdown_cn || "",
-            user_draft: drafts[i],
+            user_draft: String(draftBox?.value || "").trim(),
             japanese_week: JAPANESE_WEEK,
             japanese_level: JAPANESE_LEVEL,
             completed_date: RUN_DATE,
-            next_review_date: addDays(RUN_DATE, 1),
-            interval_days: 1,
+            next_review_date: addDays(RUN_DATE, days),
+            interval_days: days,
             passed_count: 0,
           });
-        });
-        if (entriesToSave.length) {
-          const rawHist = loadJSON(historyKey, []);
-          const arr = Array.isArray(rawHist) ? rawHist : [];
-          entriesToSave.forEach((entry) => {
-            const idx = arr.findIndex((it) => it && it.id === entry.id);
-            if (idx >= 0) {
-              const prev = arr[idx] || {};
-              arr[idx] = {
-                ...prev,
-                ...entry,
-                fsrs_stability: Number(prev.fsrs_stability || 0),
-                fsrs_difficulty: Number(prev.fsrs_difficulty || 0),
-                fsrs_reps: Number(prev.fsrs_reps || 0),
-                fsrs_lapses: Number(prev.fsrs_lapses || 0),
-                last_review_date: String(prev.last_review_date || ""),
-                updated_at: nextCardUpdatedAt(prev.updated_at),
-              };
-            } else {
-              arr.push({
-                fsrs_stability: 0,
-                fsrs_difficulty: 0,
-                fsrs_reps: 0,
-                fsrs_lapses: 0,
-                last_review_date: "",
-                ...entry,
-                updated_at: nextCardUpdatedAt(""),
-              });
-            }
-          });
-          saveJSON(historyKey, arr);
-          const pushedCards = entriesToSave.map((e) => arr.find((it) => it && it.id === e.id)).filter(Boolean);
-          syncToCloud({ action: "bulk_import", history: pushedCards });
-        }
-        const filled = drafts.filter(Boolean).length;
-        if (jpList.length > 0 && drafts.every(Boolean)) {
-          jpOutputSubmittedToday = true;
-          const jpo = getJpOutputProgress();
-          maybeCompleteJpOutput(true);
-          if (statusEl) {
-            statusEl.textContent = jpo.allDone
-              ? "已加入明日复习队列并打卡 ✓"
-              : "已加入明日复习队列 ✓；完成本页 1 轮变形反射后自动打卡「变形·造句」";
-          }
-        } else {
-          const firstEmpty = boxes.find((el, i) => !drafts[i] && el);
-          if (statusEl) {
-            statusEl.textContent = `已保存 ${filled}/${jpList.length} 句到明日复习；写完剩余 ${jpList.length - filled} 句后自动打卡「变形·造句」`;
-          }
-          if (firstEmpty) firstEmpty.focus();
         }
         renderReviewQueue();
-        renderTaskSubProgress();
-      });
+      }
+
+      if (safeMode === "en") {
+        enWritingSubmittedToday = true;
+        const eno = getEnOutputProgress();
+        maybeCompleteEnOutput(true);
+        const statusEl = document.getElementById("en-output-status");
+        const msg = eno.allDone
+          ? baseLabel
+          : `${baseLabel}；完成本页剩余 ${eno.bTotal - eno.bDone} 道连词成句后自动打卡`;
+        if (statusEl) statusEl.textContent = msg;
+        if (inlineStatusEl) inlineStatusEl.textContent = msg;
+      } else {
+        const allJpDone = isJpSentencesSubmittedToday();
+        if (allJpDone) {
+          jpOutputSubmittedToday = true;
+          maybeCompleteJpOutput(true);
+        } else {
+          renderTaskSubProgress();
+        }
+        const statusEl = document.querySelector(`[data-jp-decision-status="${safeIdx}"]`);
+        const jpo = getJpOutputProgress();
+        const msg = !allJpDone
+          ? `${baseLabel}（其余句子完成后自动打卡）`
+          : (jpo.allDone ? baseLabel : `${baseLabel}；完成 1 轮变形反射后自动打卡`);
+        if (statusEl) statusEl.textContent = msg;
+        if (inlineStatusEl) inlineStatusEl.textContent = msg;
+      }
+      refreshTranslationDecisionUI();
     }
+
+    document.querySelectorAll(".trans-decision-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.transMode === "jp" ? "jp" : "en";
+        const idx = mode === "jp" ? Number(btn.dataset.transIdx || "0") : 0;
+        const action = btn.dataset.transAction || "";
+        commitTranslationDecision(mode, idx, action);
+      });
+    });
+    refreshTranslationDecisionUI();
 

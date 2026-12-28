@@ -518,7 +518,7 @@ class AudioAndLlmTests(unittest.TestCase):
             self.assertIn('id="toefl-transcript-list"', html)
             self.assertIn('class="toefl-repeat-btn"', html)
             self.assertIn("Campus Conversation · 校园办公对话", html)
-            self.assertIn("纯人声托福精听", html)
+            self.assertNotIn("纯人声托福精听", html)
             self.assertNotIn("BBC 6 Minute English", html)
 
             # Fallback when edge_tts is unavailable

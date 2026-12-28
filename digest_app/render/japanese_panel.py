@@ -11,13 +11,15 @@ from ..fallback_banks import JAPANESE_WEEK_CURRICULUM, resolve_jp_stage
 from .helpers import _quiz_html, _subtab_next_cta_html, _svg_icon
 
 
-def _japanese_cheat_drawer_html(week: int) -> str:
+def _japanese_cheat_drawer_html(week: int, stage: dict[str, Any] | None = None) -> str:
     cur = JAPANESE_WEEK_CURRICULUM.get(week, JAPANESE_WEEK_CURRICULUM[1])
+    tier = str((stage or {}).get("tier") or "N5").strip() or "N5"
+    stage_label = str((stage or {}).get("label") or cur["label"]).strip()
     return f"""
     <details class="jp-cheat-drawer" id="jp-cheat-drawer">
       <summary>
-        <span>N5 助词意象 &amp; 动词变形速查抽屉</span>
-        <span class="badge-tag">{escape(cur['label'])}</span>
+        <span>{escape(tier)} 助词意象 &amp; 动词变形速查抽屉</span>
+        <span class="badge-tag">{escape(stage_label)}</span>
       </summary>
       <div class="cheat-body">
         <div class="subtab-strip" role="tablist" aria-label="Cheat sheet tabs">
@@ -43,7 +45,7 @@ def _japanese_cheat_drawer_html(week: int) -> str:
         <div data-cheat-panel="conj" hidden>
           <div class="cheat-formula">
             <strong>动词三大类一眼判断：</strong>
-            <span>三类：する / 来る(くる) ｜ 二类：词尾为 いる / える（常见例外：帰る・走る・入る・知る・切る 属一类）｜ 一类：其余全部う段词尾。</span>
+            <span>三类：する / 来る(くる) ｜ 二类：词尾为 いる / える（常见例外 7 词：帰る(かえる)・走る(はしる)・入る(はいる)・切る(きる)・知る(しる)・要る(いる)・滑る(すべる) 属一类）｜ 一类：其余全部う段词尾（否定例外：ある → ない）。</span>
           </div>
           <div class="cheat-cols">
             <table class="cheat-table">
@@ -658,6 +660,12 @@ def _japanese_panel_html(
                         data-ref-jp="{escape(polite_jp, quote=True)}">{_svg_icon("spark", 14)}<span>AI 批改</span></button>
                 <span class="copy-status" data-jp-grade-status="{idx}"></span>
               </div>
+              <div class="trans-decision-row" data-trans-decision-row="jp_{idx}" role="group" aria-label="自查后打卡或加入复习">
+                <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="jp" data-trans-idx="{idx}" data-trans-action="checkin">秒答掌握 · 仅打卡</button>
+                <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="jp" data-trans-idx="{idx}" data-trans-action="review_4d">想巩固 · 4天后复习</button>
+                <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="jp" data-trans-idx="{idx}" data-trans-action="review_1d">加入明日复习</button>
+                <span class="copy-status" data-jp-decision-status="{idx}"></span>
+              </div>
               <div class="grade-result" data-jp-grade-result="{idx}" hidden></div>
               <details class="reveal-box">
                 <summary>展开参考表达 &amp; 助词拆解</summary>
@@ -700,27 +708,34 @@ def _japanese_panel_html(
         <div class="section-heading">
           <div>
             <h2>{escape(str(dlg.get('title', '每日日语对话')))}</h2>
-            <p class="scene-sub">{escape(str(dlg.get('level', jp_level)))} · {escape(str(dlg.get('scene_cn', '')))}</p>
+            <p class="scene-sub">先盲听对话并完成下方题目，再展开逐句原文核对。</p>
           </div>
         </div>
 
         <div class="jp-toolbar">
-          <button class="tool-toggle active" type="button" id="toggle-ruby">假名注音：开</button>
-          <button class="tool-toggle" type="button" id="toggle-jp-cn">中文与语法提示：关</button>
           <button class="tts-btn" type="button"{playlist_attr} data-tts-text="{escape(full_jp_text, quote=True)}" data-tts-rate="1.0">{_svg_icon("speaker", 14)}<span>全文朗读</span></button>
           <button class="tts-btn" type="button"{playlist_attr} data-tts-text="{escape(full_jp_text, quote=True)}" data-tts-rate="0.8">{_svg_icon("slow", 14)}<span>0.8x 慢速</span></button>
         </div>
 
-        <div id="jp-dialogue-box" class="jp-dialogue-box">
-          {''.join(lines_html)}
-        </div>
-
         {_quiz_html('jp_dlg', '内容理解自测', dlg.get('questions') or [])}
 
-        <div class="sub-section">
-          <h3>核心助词速记</h3>
-          <div class="particle-grid">{particles_html}</div>
-        </div>
+        <details class="reveal-box jp-dialogue-reveal" id="jp-dialogue-reveal">
+          <summary>盲听完成后展开：对话原文 / 假名注音 / 中文与助词解析</summary>
+          {f'<p class="muted-note" style="margin:6px 0 8px;">{escape(str(dlg.get("level", jp_level)))} · {escape(str(dlg.get("scene_cn", "")))}</p>' if dlg.get("scene_cn") else ""}
+          <div class="jp-toolbar" style="margin-top:8px;">
+            <button class="tool-toggle active" type="button" id="toggle-ruby">假名注音：开</button>
+            <button class="tool-toggle" type="button" id="toggle-jp-cn">中文与语法提示：关</button>
+          </div>
+
+          <div id="jp-dialogue-box" class="jp-dialogue-box">
+            {''.join(lines_html)}
+          </div>
+
+          <div class="sub-section">
+            <h3>核心助词速记</h3>
+            <div class="particle-grid">{particles_html}</div>
+          </div>
+        </details>
       </section>
         """
     )
@@ -740,6 +755,23 @@ def _japanese_panel_html(
         if vocab_items
         else ""
     )
+    stage_tier = str(stage.get("tier") or "N5").strip()
+    is_n4_plus = stage_tier in ("N4", "N3")
+    drill_filter_buttons_html = (
+        """
+              <button class="option-button" type="button" data-drill-week="n4_pot_vol">N4 可能/意志</button>
+              <button class="option-button" type="button" data-drill-week="n4_ba">N4 ば条件</button>
+              <button class="option-button" type="button" data-drill-week="n4_pass_caus">N4 被动/使役</button>
+              <button class="option-button active" type="button" data-drill-week="n4_mix">N4 混合综合</button>
+        """
+        if is_n4_plus
+        else f"""
+              <button class="option-button{' active' if week == 1 else ''}" type="button" data-drill-week="1">W1 礼貌体</button>
+              <button class="option-button{' active' if week == 2 else ''}" type="button" data-drill-week="2">W2 形容词4变</button>
+              <button class="option-button{' active' if week == 3 else ''}" type="button" data-drill-week="3">W3 动词分类+て形</button>
+              <button class="option-button{' active' if week == 4 else ''}" type="button" data-drill-week="4">W4 混合综合</button>
+        """
+    )
     return f"""
     <div class="subtab-strip jp-subtab-segmented" role="tablist" aria-label="Japanese sections" data-subtab-group="japanese">
       <button class="option-button active" type="button" data-subtab-group="japanese" data-subtab-key="jp_read" aria-selected="true">词汇·读解</button>
@@ -749,7 +781,7 @@ def _japanese_panel_html(
     </div>
 
     <div class="jp-readiness-banner" id="jp-readiness-banner" hidden></div>
-    {_japanese_cheat_drawer_html(week)}
+    {_japanese_cheat_drawer_html(week, stage=stage)}
 
     <div data-subtab-panel="japanese" data-subtab-key="jp_read">
       {vocab_section_html}
@@ -787,25 +819,29 @@ def _japanese_panel_html(
         <div class="section-heading">
           <div>
             <h2>3 秒变形反射刷题</h2>
-            <p class="scene-sub">每日 10 题，错题自动加回末尾重刷。</p>
+            <p class="scene-sub">刷满 1 轮（10 题）即完成今日打卡，错题自动加回末尾重刷；下方档位为可选专项筛选。</p>
           </div>
           <span class="quiz-score" id="jp-drill-daily-stat">今日已刷 0 题</span>
         </div>
         <details class="jp-cheat-sheet">
           <summary>▶ 动词 / 形容词分类与变形 3 秒速查小抄</summary>
           <div class="jp-cheat-body">
-            <p class="jp-cheat-item"><strong>动词 3 秒分三类：</strong>三类 2 个（する / くる）→ 非 る 结尾 100% 一类 → る 结尾看前音（a/u/o 段一类，i/e 段多为二类，N5 例外 7 词：帰る・走る・入る・切る・知る・要る・滑る）。</p>
-            <p class="jp-cheat-item"><strong>动词变形速查：</strong>二类去 る + ます/ない/て；一类变 い段+ます、あ段+ない（う→わ）；て形 4 口诀（う・つ・る→って；ぬ・ぶ・む→んで；く→いて/ぐ→いで，例外 行く→行って；す→して）；三类 します/しない/して、きます/こない/きて。</p>
-            <p class="jp-cheat-item"><strong>形容词速查：</strong>い形容词去 い + くない / かった / くなかった / くて（例外 いい→よい）；な形容词词干不动 + な / じゃない / だった / で（伪 い 例外 3 词：きれい・有名・嫌い）。</p>
+            <p class="jp-cheat-item"><strong>动词 3 秒分三类：</strong>三类 2 个（する / くる）→ 非 る 结尾 100% 一类 → る 结尾看前音（a/u/o 段一类，i/e 段多为二类，N5 例外 7 词：帰る(かえる)・走る(はしる)・入る(はいる)・切る(きる)・知る(しる)・要る(いる)・滑る(すべる)）。</p>
+            <p class="jp-cheat-item"><strong>动词变形速查：</strong>二类去 る + ます/ない/て；一类变 い段+ます、あ段+ない（う→わ、例外：ある→ない）；三类 します/しない/して、きます/こない/きて。</p>
+            <p class="jp-cheat-item" style="margin-bottom:4px;"><strong>て形 4 口诀：</strong></p>
+            <ul class="jp-cheat-list">
+              <li>う・つ・る → って</li>
+              <li>ぬ・ぶ・む → んで</li>
+              <li>く → いて / ぐ → いで（例外：行く → 行って）</li>
+              <li>す → して</li>
+            </ul>
+            <p class="jp-cheat-item"><strong>形容词速查：</strong>い形容词去 い + くない / かった / くなかった / くて（例外 いい→よい）；な形容词词干不动 + な / じゃない / だった / で（伪 い 例外 3 词：きれい・有名(ゆうめい)・嫌い(きらい)）。</p>
           </div>
         </details>
         <div id="jp-conjugation-drill" class="drill-box">
           <div class="drill-controls">
             <div class="subtab-strip" style="margin:0;">
-              <button class="option-button{' active' if week == 1 else ''}" type="button" data-drill-week="1">W1 礼貌体</button>
-              <button class="option-button{' active' if week == 2 else ''}" type="button" data-drill-week="2">W2 形容词4变</button>
-              <button class="option-button{' active' if week == 3 else ''}" type="button" data-drill-week="3">W3 动词分类+て形</button>
-              <button class="option-button{' active' if week == 4 else ''}" type="button" data-drill-week="4">W4 混合综合</button>
+              {drill_filter_buttons_html}
             </div>
             <div class="action-row" style="margin:0;">
               <button class="tool-toggle active" type="button" id="drill-mode-toggle">模式：四选一</button>
@@ -844,10 +880,6 @@ def _japanese_panel_html(
             <button class="tool-toggle" type="button" id="jp-back-warmup">← 回到词汇与助词提示</button>
           </div>
           {''.join(jp_cards)}
-          <div class="action-row">
-            <button class="copy-btn" type="button" id="complete-jp-output">完成本题并加入明日复习队列</button>
-            <span class="copy-status" id="jp-output-status"></span>
-          </div>
         </div>
       </section>
       {_subtab_next_cta_html("japanese", "jp_output")}

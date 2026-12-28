@@ -1136,12 +1136,12 @@ class PlaywrightE2ETests(unittest.TestCase):
             self.assertEqual(kana_text.inner_text().strip(), "わたしはまいにちでんしゃでがっこうへいきます。")
             self.assertEqual(kana_btn.inner_text().strip(), "隐藏假名读音")
 
-            # Submit a new JP translation card and verify clean reference + separate reference_kana
+            # Submit a new JP translation card via per-sentence decision button and verify clean reference + separate reference_kana
             page.locator('.nav-button[data-tab="japanese"]').click()
             page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
             page.locator("#jp-start-blind").click()
             page.locator('[data-draft-key="today_jp_0"]').fill("毎日電車で大学へ行きます。")
-            page.locator("#complete-jp-output").click()
+            page.locator('[data-trans-decision-row="jp_0"] [data-trans-action="review_1d"]').click()
             stored_new = page.evaluate(
                 """(demoDate) => {
                     const data = JSON.parse(document.getElementById('today-study-data').textContent || '{}');
@@ -1193,3 +1193,61 @@ class PlaywrightE2ETests(unittest.TestCase):
             self.assertEqual(sec_el.inner_text().strip(), "已提前结束录音")
             page.wait_for_timeout(350)
             self.assertEqual(sec_el.inner_text().strip(), "已提前结束录音")
+
+    def test_two_stage_translation_blind_jp_and_stepper_ui(self) -> None:
+        with self._open_page(width=390, height=844) as page:
+            # 1) Single-question stepper on JP Vocab (only 1 card visible initially, pill jump, expand all)
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_visible())
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_hidden())
+            jp_v_stepper = page.locator('[data-stepper-group="jp_voca"]')
+            jp_v_stepper.locator('[data-stepper-idx="1"]').click()
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_visible())
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_hidden())
+            jp_v_stepper.locator('[data-stepper-toggle="jp_voca"]').click()
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-0"]').is_visible())
+            self.assertTrue(page.locator('[data-quiz-card="jp_voca-1"]').is_visible())
+            self._assert_no_overflow_or_nav_clipping(page, "mobile390:jp-stepper")
+
+            # 2) Blind-first JP dialogue drawer is collapsed by default when dialogue mode is rendered
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_listen"]').click()
+            dlg_reveal = page.locator("#jp-dialogue-reveal")
+            if dlg_reveal.count() > 0:
+                self.assertIsNone(dlg_reveal.get_attribute("open"))
+                self.assertTrue(page.locator('[data-quiz-card="jp_dlg-0"]').is_visible())
+
+            # 3) JP per-sentence two-stage self-check: checkin adds NO FSRS card; review_4d adds 4-day card
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
+            page.locator("#jp-start-blind").click()
+            page.locator('[data-trans-decision-row="jp_0"] [data-trans-action="checkin"]').click()
+            hist_after_checkin = page.evaluate("() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')")
+            self.assertFalse(any(c.get("id") == f"jp_{DEMO_DATE}_0" for c in hist_after_checkin))
+
+            page.locator('[data-trans-decision-row="jp_1"] [data-trans-action="review_4d"]').click()
+            hist_after_4d = page.evaluate("() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')")
+            jp1_card = next((c for c in hist_after_4d if c.get("id") == f"jp_{DEMO_DATE}_1"), None)
+            self.assertIsNotNone(jp1_card)
+            self.assertEqual(jp1_card["interval_days"], 4)
+
+            # 4) EN Stage-2 AI grade does NOT auto-enqueue FSRS and renders smart decision bar
+            page.locator('.nav-button[data-tab="english"]').click()
+            page.locator('[data-subtab-group="english"][data-subtab-key="en_output"]').click()
+            en_builder_stepper = page.locator('[data-stepper-group="en_builder"]')
+            self.assertEqual(en_builder_stepper.count(), 1)
+            self.assertTrue(page.locator('[data-en-builder-card="0"]').is_visible())
+            self.assertTrue(page.locator('[data-en-builder-card="1"]').is_hidden())
+            page.locator("#en-start-blind").click()
+            page.locator("#en-draft-box").fill("lowercase draft without period")
+            page.locator("#grade-en-btn").click()
+            d_bar = page.locator('#en-grade-result .grade-decision-bar')
+            d_bar.wait_for(state="visible", timeout=5000)
+            # Demo grader found case + punctuation issues -> primary highlighted CTA is review_1d
+            primary_btn = d_bar.locator(".is-primary-decision")
+            self.assertEqual(primary_btn.get_attribute("data-grade-decision-action"), "review_1d")
+            hist_after_grade = page.evaluate("() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')")
+            self.assertFalse(any(c.get("id") == f"en_{DEMO_DATE}" for c in hist_after_grade))
+            primary_btn.click()
+            hist_after_en_add = page.evaluate("() => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]')")
+            en_card = next((c for c in hist_after_en_add if c.get("id") == f"en_{DEMO_DATE}"), None)
+            self.assertIsNotNone(en_card)
+            self.assertEqual(en_card["interval_days"], 1)

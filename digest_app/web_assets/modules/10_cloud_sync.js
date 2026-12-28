@@ -18,6 +18,7 @@
     const enProfileKey = "db_en_profile_v1";
     const enExamModeKey = "db_en_exam_mode_v1";
     const jpDrillKey = `db_jp_drill_${RUN_DATE}`;
+    const transDoneKey = `db_trans_done_${RUN_DATE}`;
     const tasksCacheByDate = new Map();
     let initialHydrating = true;
     const dailyChecks = Array.from(document.querySelectorAll(".daily-check"));
@@ -572,9 +573,12 @@
         });
         mergeCloudHistoryList(cloudHist, localHist);
 
+        mergeObj(transDoneKey, daily.trans_done, "trans_done");
+        if (typeof refreshTranslationDecisionUI === "function") refreshTranslationDecisionUI();
         updateChecklistUI(false);
         renderReviewQueue();
         if (typeof reconcileCompletedTasks === "function") reconcileCompletedTasks();
+        if (typeof syncAllQuestionSteppers === "function") syncAllQuestionSteppers(false);
 
         // Push local-only progress to D1 on first migration or reconnect
         if (localOnlyDates.length || localOnlyCards.length || Object.keys(localOnlyTasks).length) {

@@ -25,6 +25,7 @@ const DAILY_KINDS = [
   "jp_drill",
   "en_metrics",
   "jp_metrics",
+  "trans_done",
 ];
 const NEWS_STATE_DATE = "0000-00-00";
 const NEWS_STATE_KIND = "news_state";
@@ -107,6 +108,7 @@ const EPHEMERAL_DAILY_KINDS = [
   "jp_builder",
   "jp_cloze",
   "jp_drill",
+  "trans_done",
 ];
 const EPHEMERAL_RETENTION_DAYS = 45;
 

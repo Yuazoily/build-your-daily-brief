@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from html import escape
 from typing import Any
 
@@ -60,11 +61,6 @@ def _learning_item_html(
     is_synthetic_toefl = bool(
         item.get("is_synthetic_toefl") or item.get("is_synthetic_ielts")
     )
-    accent_summary = str(
-        item.get("accent_summary")
-        or (listening_script or {}).get("accent_summary")
-        or ""
-    ).strip()
     scenario_cn = str(
         item.get("scenario_cn")
         or (listening_script or {}).get("scenario_cn")
@@ -84,13 +80,7 @@ def _learning_item_html(
 
     badges: list[tuple[str, str]] = []
     if kind == "listening" and allow_audio_player:
-        if is_synthetic_toefl or toefl_lines:
-            badges.append(("纯人声托福精听", "ok"))
-            if accent_summary:
-                badges.append((accent_summary, "ok"))
-            if toefl_lines:
-                badges.append(("逐句跳转 · 单句复读", "ok"))
-        elif is_bne:
+        if not (is_synthetic_toefl or toefl_lines) and is_bne:
             badges.append(("含完整分级逐字稿 + 多语速", "ok"))
             if local_audio:
                 badges.append(("直连可播", "ok"))
@@ -104,9 +94,7 @@ def _learning_item_html(
         else:
             badges.append(("播客外链", ""))
     elif kind == "reading" and not extensive_card:
-        if str(item.get("full_text", "")).strip():
-            badges.append(("完整精读正文", "ok"))
-        else:
+        if not str(item.get("full_text", "")).strip():
             badges.append(("导读摘要模式", ""))
 
     badges_html = (
@@ -127,7 +115,6 @@ def _learning_item_html(
                 f'<div class="audio-shell">'
                 f'<audio class="audio-player" id="primary-listening-audio" controls preload="none" '
                 f'playsinline src="{audio_src}"></audio>'
-                f'<div class="audio-tag">✓ 音频已就绪 · 支持直接播放</div>'
                 f"</div>"
             )
         elif remote_audio and item.get("audio_playable", True):
@@ -218,19 +205,21 @@ def _learning_item_html(
                 else ""
             )
 
-        toefl_part = str(
+        raw_part = str(
             item.get("toefl_part")
             or item.get("ielts_part")
             or (listening_script or {}).get("part_label")
             or ""
         ).strip()
-        part_badge = (
-            f'<span class="badge-tag">{escape(toefl_part)}</span>'
-            if toefl_part
-            else ""
-        )
-        scenario_html = (
-            f'<p class="stage-scenario">{escape(scenario_cn)}</p>'
+        clean_part = re.sub(r"^2026\s+TOEFL\s*·\s*", "", raw_part, flags=re.IGNORECASE).strip()
+        raw_source = str(item.get("source", "")).strip()
+        if is_synthetic_toefl or toefl_lines or raw_source == "TOEFL Studio (Pure Voice)":
+            stage_meta = " · ".join(v for v in (escape(clean_part or "托福精听"), duration) if v)
+        else:
+            clean_source = raw_source.replace("TOEFL Studio (Pure Voice)", "").replace("TOEFL 100+", "").strip()
+            stage_meta = " · ".join(v for v in (escape(clean_source), duration) if v)
+        scenario_block = (
+            f'<section class="learning-block"><h4>场景背景</h4><p>{escape(scenario_cn)}</p></section>'
             if scenario_cn
             else ""
         )
@@ -245,18 +234,17 @@ def _learning_item_html(
         <article class="learning-sheet listening-featured">
           <div class="audio-stage">
             <div class="stage-meta-row">
-              <span class="stage-pill">{_svg_icon("speaker", 14)}<span>{escape(meta)}</span></span>
-              {part_badge}
+              <span class="stage-pill">{_svg_icon("speaker", 14)}<span>{stage_meta}</span></span>
             </div>
             <h3>{title}</h3>
             {audio_html}
-            {scenario_html}
             {badges_html}
             {action_row_html}
           </div>
           <div class="sheet-prose">
             <details class="reveal-box blind-check-box">
-              <summary>盲听完成后展开：英文导语 / 原文逐字稿 / 中文核对</summary>
+              <summary>盲听完成后展开：场景背景 / 原文逐字稿 / 中文核对</summary>
+              {scenario_block}
               {transcript_block}
               <section class="learning-block">
                 <h4>English lead</h4>
@@ -467,7 +455,7 @@ def _en_sentence_builder_html(items: list[dict[str, Any]]) -> str:
       <div class="section-heading">
         <div>
           <h2>Build a Sentence（连词成句 {len(cards)} 题）</h2>
-          <p class="scene-sub">ETS 全对计分热身：根据固定首尾词与标点，点击下方词块拼出准确句子（剔除多余干扰词）。</p>
+          <p class="scene-sub">根据固定首尾词与标点，点击下方词块按自然语序拼出完整句子。</p>
         </div>
         <span class="quiz-score" id="en-builder-score">0 / {len(cards)}</span>
       </div>
@@ -969,9 +957,9 @@ def _english_panel_html(
         "今日主题（写邮件）：" if task_type == "write_email" else "今日主题（学术讨论）："
     )
     writing_placeholder = (
-        "先不看答案写一封礼貌得体的英文邮件！写完后逐条勾选下方 6 大编译报错自检..."
+        "先不看答案写一封礼貌得体的英文邮件！写完后逐条勾选下方 6 项常见语法自查..."
         if task_type == "write_email"
-        else "先不看答案裸写！写完后逐条勾选下方 6 大编译报错自检..."
+        else "先不看答案裸写！写完后逐条勾选下方 6 项常见语法自查..."
     )
     from .today_review import resolve_external_tasks
 
@@ -1016,13 +1004,26 @@ def _english_panel_html(
         ]
         essay_scenario_plain = "\n".join(filter(None, [f"Professor: {prof_q_p}" if prof_q_p else "", *posts_p]))
 
+    listen_quiz_items = study_pack.get("listening_quiz") or []
+    listen_q_count = len(listen_quiz_items)
+    listen_flow_count = f"{listen_q_count} 道选择题" if listen_q_count > 0 else "选择题"
+    listen_gate_summary = (
+        f"盲听并记笔记完成后，点击展开 {listen_q_count} 道托福听力题"
+        if listen_q_count > 0
+        else "盲听并记笔记完成后，点击展开托福听力题"
+    )
+    listen_quiz_heading = (
+        f"听句选答（{listen_q_count} 题语用反应）"
+        if is_choose_response
+        else "托福听力自测（主旨 / 细节 / 功能 / 态度）"
+    )
     return f"""
     <div class="subtab-strip" role="tablist" aria-label="English sections" data-subtab-group="english">
       <button class="option-button active" type="button" data-subtab-group="english" data-subtab-key="reading" aria-selected="true">阅读</button>
       <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="listen" aria-selected="false">听力</button>
       <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="en_output" aria-selected="false">写作</button>
       <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="speaking" aria-selected="false">口语</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">泛听泛读拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
+      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
     </div>
 
     <div class="exam-mode-bar" id="en-exam-mode-bar">
@@ -1064,7 +1065,7 @@ def _english_panel_html(
         <div class="section-heading">
           <div>
             <h2>今日精听 + 即时做题</h2>
-            <p class="scene-sub toefl-flow-tip">流程：① 盲听记笔记 → ② 展开 4 道选择题作答 → ③ 对照逐字稿复盘。</p>
+            <p class="scene-sub toefl-flow-tip">流程：① 盲听记笔记 → ② 展开 {listen_flow_count}作答 → ③ 对照逐字稿复盘。</p>
           </div>
         </div>
         <div class="exam-timer-bar" id="en-listen-exam-badge" hidden>
@@ -1072,14 +1073,14 @@ def _english_panel_html(
           <button type="button" class="tool-toggle" id="en-listen-unlock-review">切回精听复盘</button>
         </div>
         {_learning_item_html(primary_listening, 'listening', allow_audio_player=True, toefl_listening=(study_pack.get('toefl_listening') or study_pack.get('ielts_listening')))}
+        <div class="toefl-audio-done-hint" id="toefl-audio-done-hint" hidden>✓ 音频已播放完毕，可以展开题目核对</div>
         <details class="reveal-box toefl-quiz-gate">
-          <summary>盲听并记笔记完成后，点击展开 4 道托福听力题</summary>
-          <div class="toefl-audio-done-hint" id="toefl-audio-done-hint" hidden>✓ 音频已播放完毕，可以展开题目核对</div>
-          {_quiz_html('en_listen', '听句选答（4 题语用反应）' if is_choose_response else '托福听力自测（主旨 / 细节 / 功能 / 态度）', study_pack.get('listening_quiz') or [], is_choose_response=is_choose_response)}
+          <summary>{listen_gate_summary}</summary>
+          {_quiz_html('en_listen', listen_quiz_heading, listen_quiz_items, is_choose_response=is_choose_response)}
         </details>
         {_blanks_html(study_pack.get('listening_blanks') or [])}
         <div class="sub-section">
-          <h3>高频动宾/介词词块（写进输出抽屉）</h3>
+          <h3>高频动宾 / 介词词块</h3>
           <div class="chunk-grid">{collocations}</div>
         </div>
       </section>
@@ -1132,13 +1133,17 @@ def _english_panel_html(
             <textarea class="draft-box" id="en-draft-box" data-draft-key="today_en" rows="4"
                       placeholder="{escape(writing_placeholder, quote=True)}"></textarea>
             <div class="bug-checklist">
-              <div class="bug-title">写完 10 秒“编译自检”（每条过一遍再提交）：</div>
+              <div class="bug-title">写完快速自查（逐条核对后再提交）：</div>
               <div class="bug-grid">{en_bugs}</div>
             </div>
             <div class="action-row">
               <button class="copy-btn" type="button" id="grade-en-btn">{_svg_icon("spark", 14)}<span>AI 批改</span></button>
-              <button class="tool-toggle" type="button" id="complete-en-output">完成本题并加入明日复习队列</button>
               <span class="copy-status" id="en-output-status"></span>
+            </div>
+            <div class="trans-decision-row" data-trans-decision-row="en" role="group" aria-label="自查后打卡或加入复习">
+              <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="en" data-trans-action="checkin">秒答掌握 · 仅打卡</button>
+              <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="en" data-trans-action="review_4d">想巩固 · 4天后复习</button>
+              <button class="tool-toggle trans-decision-btn" type="button" data-trans-mode="en" data-trans-action="review_1d">加入明日复习</button>
             </div>
             <div id="en-grade-result" class="grade-result" hidden></div>
             <details class="reveal-box">

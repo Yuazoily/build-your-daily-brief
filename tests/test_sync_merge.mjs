@@ -2101,3 +2101,45 @@ test("reference_kana survives /api/sync round-trip and legacy cards omit it clea
   assert.equal(withKana.reference_kana, "まいにちでんしゃでがっこうへいきます。");
   assert.equal(Object.hasOwn(withoutKana, "reference_kana"), false);
 });
+
+test("trans_done syncs via /api/sync daily_patch and merges across devices", async () => {
+  const db = createMockDb();
+  const r1 = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "2026-12-28",
+        kind: "trans_done",
+        patch: { jp_0: "checkin" },
+      }),
+    }),
+  });
+  assert.equal(r1.status, 200);
+  const r2 = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "daily_patch",
+        date: "2026-12-28",
+        kind: "trans_done",
+        patch: { jp_1: "review_4d" },
+      }),
+    }),
+  });
+  assert.equal(r2.status, 200);
+  const body = await r2.json();
+  assert.equal(body.merged.jp_0, "checkin");
+  assert.equal(body.merged.jp_1, "review_4d");
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-28"),
+  });
+  const getBody = await getResp.json();
+  assert.equal(getBody.daily.trans_done.jp_0, "checkin");
+  assert.equal(getBody.daily.trans_done.jp_1, "review_4d");
+});

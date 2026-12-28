@@ -8,12 +8,12 @@ from .helpers import TASK_JUMP_TARGETS, _svg_icon
 
 DEFAULT_EXTERNAL_TASKS: dict[str, dict[str, str]] = {
     "en_vocab": {
-        "label": "英语核心词汇 15 新词（≤15分钟）",
+        "label": "英语核心词汇 15 新词",
         "title": "英语核心词汇 15 新词",
         "desc": "完成每日核心词库背诵打卡后勾选右侧任务。",
     },
     "jp_vocab": {
-        "label": "日语核心词汇 + 汉字巩固（≤25分钟）",
+        "label": "日语核心词汇 + 汉字巩固",
         "title": "日语核心词汇 + 汉字巩固",
         "desc": "完成每日日语基础词汇与汉字巩固后勾选任务。",
     },
@@ -71,23 +71,16 @@ def build_daily_tasks(
     study_pack: dict[str, Any] | None = None,
     external_tasks: dict[str, Any] | None = None,
 ) -> tuple[tuple[str, str], ...]:
+    del study_pack
     ext = resolve_external_tasks(external_tasks)
-    c = _pack_counts(study_pack)
-    en_listen_label = f"英语听力精练（{c['en_listen']}题）" if c["en_listen"] > 0 else "英语听力精练"
-    jp_grammar_parts: list[str] = []
-    if c["jp_builder"] > 0:
-        jp_grammar_parts.append(f"拼句 {c['jp_builder']}")
-    if c["jp_cloze"] > 0:
-        jp_grammar_parts.append(f"助词 {c['jp_cloze']}")
-    jp_grammar_label = f"日语语法·拼句（{' + '.join(jp_grammar_parts)}）" if jp_grammar_parts else "日语语法·拼句"
     return (
         ("en_reading", "英语阅读 + 补全单词"),
-        ("en_listen", en_listen_label),
+        ("en_listen", "英语听力精练"),
         ("en_output", "英语连词成句 + 写作输出"),
         ("en_speaking", "英语口语跟读 / 面试"),
         ("en_vocab", ext["en_vocab"]["label"]),
         ("jp_read", "日语词汇·读解"),
-        ("jp_grammar", jp_grammar_label),
+        ("jp_grammar", "日语语法·拼句"),
         ("jp_output", "日语变形·造句"),
         ("jp_listen", "日语听解·辨音"),
         ("jp_vocab", ext["jp_vocab"]["label"]),
@@ -195,7 +188,7 @@ def _today_panel_html(
       </section>
       <section class="track-card track-jp">
         <div class="track-head">
-          <h3>Japanese 日语辨音造句</h3>
+          <h3>Japanese 日语精练</h3>
           <span class="track-count">{jp_count} 项任务</span>
         </div>
         <div class="track-list">{jp_rows}</div>
@@ -230,7 +223,7 @@ def _today_panel_html(
     <section class="review-teaser" id="today-review-summary">
       <div>
         <h3>FSRS 智能回译复习队列</h3>
-        <p class="scene-sub" id="today-review-text">今日暂无待复习内容，完成任意句子输出后将自动排入明日复习。</p>
+        <p class="scene-sub" id="today-review-text">今日暂无待复习内容，可在句子自查或 AI 批改后按需加入复习，错题也会自动收录。</p>
       </div>
       <button class="copy-btn" type="button" data-jump-tab="review">进入 Review 页 →</button>
     </section>
@@ -262,7 +255,7 @@ def _review_panel_html(run_date: str) -> str:
       <div id="review-empty-state" class="empty-state-box">
         <div class="empty-mark">{_svg_icon("check", 26)}</div>
         <p class="empty-title">当前没有到期的复习任务</p>
-        <p class="muted-note">完成「English → 句子输出」或「Japanese → 助词造句」，或在刷题中产生错题后，明天会自动出现在这里。</p>
+        <p class="muted-note">在写作/造句自查或 AI 批改后按需加入复习，或刷题产生错题后，到期时会自动出现在这里。</p>
         <div class="action-row" style="justify-content:center;">
           <button class="copy-btn btn-en" type="button" data-jump-tab="english" data-jump-subtab="en_output">去练中译英 →</button>
           <button class="copy-btn btn-jp" type="button" data-jump-tab="japanese" data-jump-subtab="jp_output">去练中译日 →</button>

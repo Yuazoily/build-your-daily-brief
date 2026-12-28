@@ -2101,6 +2101,27 @@ console.log("JP_DRILL_DEDUPE_OK");
             self.assertIn("In polite_jp and casual_jp, naturally use standard Japanese Shinjitai kanji", p)
             self.assertIn("keep polite_kana as the full hiragana reading field", p)
 
+    def test_jp_verb_bank_n4_forms_complete(self) -> None:
+        from digest_app.banks.jp_banks import JP_VERB_BANK
+
+        n4_fields = ("potential", "volitional", "ba", "passive", "causative")
+        self.assertEqual(len(JP_VERB_BANK), 36)
+        by_dict = {v["dict"]: v for v in JP_VERB_BANK}
+        for v in JP_VERB_BANK:
+            for field in n4_fields:
+                self.assertTrue(str(v.get(field, "")).strip(), f"{v['dict']} missing {field}")
+        self.assertEqual(by_dict["食べる"]["potential"], "食べられる")
+        self.assertEqual(by_dict["食べる"]["volitional"], "食べよう")
+        self.assertEqual(by_dict["食べる"]["ba"], "食べれば")
+        self.assertEqual(by_dict["食べる"]["causative"], "食べさせる")
+        self.assertEqual(by_dict["買う"]["passive"], "買われる")
+        self.assertEqual(by_dict["買う"]["causative"], "買わせる")
+        self.assertEqual(by_dict["行く"]["potential"], "行ける")
+        self.assertEqual(by_dict["行く"]["volitional"], "行こう")
+        self.assertEqual(by_dict["する"]["potential"], "できる")
+        self.assertEqual(by_dict["する"]["passive"], "される")
+        self.assertEqual(by_dict["来る"]["ba"], "来れば(くれば)")
+
 
 if __name__ == "__main__":
     unittest.main()

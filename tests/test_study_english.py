@@ -1444,7 +1444,7 @@ class StudyEnglishTests(unittest.TestCase):
             self.assertIn("reuse real keywords", rq_prompt)
             self.assertIn("reversed causality", rq_prompt)
 
-        # 3) Build a Sentence: fixed_prefix/fixed_suffix + distractor in chunks & NOT in answer + legacy compatibility
+        # 3) Build a Sentence: fixed_prefix/fixed_suffix, zero distractor (legacy distractor stripped cleanly)
         sb_items = _normalize_en_sentence_builder(
             [
                 {
@@ -1469,9 +1469,8 @@ class StudyEnglishTests(unittest.TestCase):
             daily_pack["en_sentence_builder"],
             seed="2026-12-17",
         )
-        self.assertEqual(sb_items[0]["distractor"], "did")
-        self.assertIn("did", sb_items[0]["chunks"])
-        self.assertNotIn("did", sb_items[0]["answer"].lower().split())
+        self.assertEqual(sb_items[0]["distractor"], "")
+        self.assertNotIn("did", sb_items[0]["chunks"])
         self.assertEqual(sb_items[0]["fixed_prefix"], "We asked")
         self.assertEqual(sb_items[0]["fixed_suffix"], "Friday.")
         self.assertEqual(sb_items[1]["distractor"], "")
@@ -1741,30 +1740,27 @@ class StudyEnglishTests(unittest.TestCase):
         )
         from digest_app.fallback_banks import _EN_SENTENCE_BUILDER_FALLBACK
 
-        # 1. All fallback entries must be non-leaking Q&A pairs with a real distractor in chunks & NOT in answer
+        # 1. All fallback entries must be non-leaking Q&A pairs with zero distractor and exact core tokens
         self.assertGreaterEqual(len(_EN_SENTENCE_BUILDER_FALLBACK), 5)
         for idx, entry in enumerate(_EN_SENTENCE_BUILDER_FALLBACK):
             self.assertFalse(
                 _has_builder_context_leak(entry["context_en"], entry["answer"]),
                 f"fallback[{idx}] leaked >=3 consecutive content words from answer into context_en",
             )
-            distractor = str(entry.get("distractor", "")).strip()
-            self.assertTrue(distractor, f"fallback[{idx}] missing distractor")
+            self.assertEqual(str(entry.get("distractor", "")).strip(), "", f"fallback[{idx}] must have empty distractor")
             chunks_low = [str(c).strip().lower() for c in entry["chunks"]]
-            self.assertIn(distractor.lower(), chunks_low, f"fallback[{idx}] distractor not in chunks")
             ans_toks = Counter(_normalize_builder_tokens(entry["answer"]))
             prefix_toks = Counter(_normalize_builder_tokens(entry.get("fixed_prefix", "")))
             suffix_toks = Counter(_normalize_builder_tokens(entry.get("fixed_suffix", "")))
             core_toks = ans_toks - prefix_toks - suffix_toks
-            remaining = list(chunks_low)
-            remaining.remove(distractor.lower())
             self.assertEqual(
-                Counter(_normalize_builder_tokens(" ".join(remaining))),
+                Counter(_normalize_builder_tokens(" ".join(chunks_low))),
                 core_toks,
-                f"fallback[{idx}] chunks minus distractor must match answer core tokens",
+                f"fallback[{idx}] chunks must match answer core tokens exactly",
             )
             norm = _normalize_en_sentence_builder([entry], _EN_SENTENCE_BUILDER_FALLBACK, seed=f"clean-{idx}")
             self.assertEqual(norm[0]["answer"], entry["answer"])
+            self.assertEqual(norm[0]["distractor"], "")
 
         # 2. Leaky AI item is rejected and replaced with clean fallback; legacy items stay compatible
         leaky_item = {
@@ -1799,11 +1795,12 @@ class StudyEnglishTests(unittest.TestCase):
         for row in filtered:
             self.assertFalse(_has_builder_context_leak(row["context_en"], row["answer"]))
 
-        # 3. Stage-2 writing prompt enforces natural Q&A, anti-leak, and authentic distractor rules
+        # 3. Stage-2 writing prompt enforces natural Q&A, anti-leak, and all-chunks-used rules
         wr_prompt = _build_stage2_writing_prompt("2026-12-21", "Header", "Body")
         self.assertIn("NATURAL Q&A PAIR", wr_prompt)
         self.assertIn("ZERO CLAUSE/WORD-ORDER LEAKAGE", wr_prompt)
-        self.assertIn("AUTHENTIC GRAMMAR DISTRACTOR", wr_prompt)
+        self.assertIn("ALL-CHUNKS-USED RULE", wr_prompt)
+        self.assertNotIn("AUTHENTIC GRAMMAR DISTRACTOR", wr_prompt)
         self.assertIn("3 or more consecutive content words", wr_prompt)
 
         # 4. Rendered HTML must NOT leak context_cn anywhere before answering

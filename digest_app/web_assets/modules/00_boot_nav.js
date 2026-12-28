@@ -184,3 +184,126 @@
       });
     });
 
+    const questionSteppers = new Map();
+    function initQuestionStepper({ groupId, cards, isLocked, isCorrect, getFeedback }) {
+      const list = Array.isArray(cards) ? cards.filter(Boolean) : [];
+      if (!groupId || list.length <= 1) return null;
+      const firstCard = list[0];
+      const parent = firstCard.parentNode;
+      if (!parent) return null;
+
+      let activeIdx = 0;
+      let expandAll = false;
+
+      const bar = document.createElement("div");
+      bar.className = "q-stepper-bar";
+      bar.dataset.stepperGroup = groupId;
+
+      const pillsWrap = document.createElement("div");
+      pillsWrap.className = "q-stepper-pills";
+      pillsWrap.setAttribute("role", "tablist");
+      pillsWrap.setAttribute("aria-label", `${groupId} question navigation`);
+
+      const pillBtns = list.map((_, i) => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "q-stepper-pill";
+        pill.dataset.stepperIdx = String(i);
+        pill.setAttribute("role", "tab");
+        pill.textContent = String(i + 1);
+        pill.addEventListener("click", () => {
+          activeIdx = i;
+          sync(false);
+          if (expandAll && typeof list[i].scrollIntoView === "function") {
+            list[i].scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        });
+        pillsWrap.appendChild(pill);
+        return pill;
+      });
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "tool-toggle q-stepper-toggle";
+      toggleBtn.dataset.stepperToggle = groupId;
+      toggleBtn.setAttribute("aria-pressed", "false");
+      toggleBtn.textContent = "展开全部";
+      toggleBtn.addEventListener("click", () => {
+        expandAll = !expandAll;
+        sync(false);
+      });
+
+      bar.appendChild(pillsWrap);
+      bar.appendChild(toggleBtn);
+      parent.insertBefore(bar, firstCard);
+
+      const nextRows = list.map((card, i) => {
+        const fb = typeof getFeedback === "function" ? getFeedback(card) : null;
+        if (!fb) return null;
+        const row = document.createElement("div");
+        row.className = "q-stepper-next-row";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tool-toggle q-stepper-next-btn";
+        btn.dataset.stepperNext = groupId;
+        btn.textContent = "下一题 →";
+        btn.addEventListener("click", () => {
+          const allDone = list.every((c) => Boolean(isLocked(c)));
+          if (allDone) {
+            expandAll = true;
+            sync(false);
+            return;
+          }
+          let nextIdx = -1;
+          for (let step = 1; step < list.length; step += 1) {
+            const cand = (i + step) % list.length;
+            if (!isLocked(list[cand])) {
+              nextIdx = cand;
+              break;
+            }
+          }
+          activeIdx = nextIdx >= 0 ? nextIdx : (i + 1) % list.length;
+          sync(false);
+        });
+        row.appendChild(btn);
+        fb.appendChild(row);
+        return { row, btn };
+      });
+
+      function sync(selectFirstUnanswered = false) {
+        if (selectFirstUnanswered) {
+          const firstOpen = list.findIndex((c) => !isLocked(c));
+          activeIdx = firstOpen >= 0 ? firstOpen : 0;
+        }
+        if (activeIdx < 0 || activeIdx >= list.length) activeIdx = 0;
+        const allDone = list.every((c) => Boolean(isLocked(c)));
+        pillBtns.forEach((pill, i) => {
+          const locked = Boolean(isLocked(list[i]));
+          const ok = locked && Boolean(isCorrect(list[i]));
+          const isActive = !expandAll && i === activeIdx;
+          pill.classList.toggle("is-active", isActive);
+          pill.classList.toggle("is-correct", locked && ok);
+          pill.classList.toggle("is-wrong", locked && !ok);
+          pill.setAttribute("aria-selected", isActive ? "true" : "false");
+        });
+        list.forEach((card, i) => {
+          card.hidden = !expandAll && i !== activeIdx;
+        });
+        toggleBtn.textContent = expandAll ? "单题模式" : "展开全部";
+        toggleBtn.setAttribute("aria-pressed", expandAll ? "true" : "false");
+        nextRows.forEach((nr) => {
+          if (!nr) return;
+          nr.row.hidden = expandAll;
+          nr.btn.textContent = allDone ? "展开全部复盘" : "下一题 →";
+        });
+      }
+
+      const api = { sync };
+      questionSteppers.set(groupId, api);
+      sync(true);
+      return api;
+    }
+    function syncAllQuestionSteppers(selectFirstUnanswered = false) {
+      questionSteppers.forEach((api) => api.sync(Boolean(selectFirstUnanswered)));
+    }
+

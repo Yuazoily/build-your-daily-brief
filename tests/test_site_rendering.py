@@ -430,7 +430,8 @@ class SiteRenderingTests(unittest.TestCase):
         self.assertIn("function updateSubtabNextCtas(", js)
         self.assertIn("function renderTaskSubProgress()", js)
         self.assertIn("rounds_completed", js)
-        self.assertIn("drafts.every(Boolean)", js)
+        self.assertIn("isJpSentencesSubmittedToday", js)
+        self.assertIn("commitTranslationDecision", js)
         self.assertNotIn("dailyChecks.length || 9", js)
         self.assertNotIn(
             'if (allowAutoComplete && quizId === "en_listen" && cards.length > 0 && locked === cards.length) {\n        markTaskCompleted("en_input");',
@@ -662,13 +663,67 @@ class SiteRenderingTests(unittest.TestCase):
         self.assertNotIn("拆骨批改", html)
         self.assertNotIn("2026 新制", html)
 
-        # Dynamic counts derive from study_pack and fall back cleanly without hardcoded numbers
+        # Clean task titles without redundant parenthetical counts
         empty_tasks = dict(build_daily_tasks({}, external_tasks=custom_ext))
         self.assertEqual(empty_tasks["en_listen"], "英语听力精练")
         self.assertEqual(empty_tasks["jp_grammar"], "日语语法·拼句")
         full_tasks = dict(build_daily_tasks(pack, external_tasks=custom_ext))
-        self.assertIn("4题", full_tasks["en_listen"])
-        self.assertIn("拼句", full_tasks["jp_grammar"])
+        self.assertEqual(full_tasks["en_listen"], "英语听力精练")
+        self.assertEqual(full_tasks["jp_grammar"], "日语语法·拼句")
+        self.assertIn("Japanese 日语精练", html)
+        self.assertNotIn("Japanese 日语辨音造句", html)
+        # Anti-spoiler & cleaned English panel copy
+        self.assertNotIn("audio-tag", html)
+        self.assertNotIn("纯人声托福精听", html)
+        self.assertNotIn("完整精读正文", html)
+        self.assertNotIn("编译报错", html)
+        self.assertNotIn("编译自检", html)
+        self.assertIn("高频动宾 / 介词词块", html)
+        self.assertIn("拓展 (", html)
+        self.assertNotIn("泛听泛读拓展 (", html)
+        self.assertIn("秒答掌握 · 仅打卡", html)
+        self.assertIn("想巩固 · 4天后复习", html)
+        self.assertNotIn('id="complete-en-output"', html)
+        self.assertNotIn('id="complete-jp-output"', html)
+        self.assertLess(html.index('id="toefl-audio-done-hint"'), html.index('class="reveal-box toefl-quiz-gate"'))
+        # Blind-first JP dialogue: quiz renders before collapsed #jp-dialogue-reveal
+        self.assertIn('id="jp-dialogue-reveal"', html)
+        self.assertLess(html.index('data-quiz-card="jp_dlg-0"'), html.index('id="jp-dialogue-reveal"'))
+        self.assertIn("帰る(かえる)・走る(はしる)・入る(はいる)・切る(きる)・知る(しる)・要る(いる)・滑る(すべる)", html)
+        self.assertIn("ある → ない", html)
+        self.assertIn("有名(ゆうめい)", html)
+        self.assertIn('class="jp-cheat-list"', html)
+        self.assertIn("刷满 1 轮（10 题）即完成今日打卡", html)
+        # N4 cheat drawer title & N4 drill filter buttons
+        from digest_app.render.japanese_panel import _japanese_panel_html
+        n4_pack = fallback_study_pack("2026-12-27", "N4", japanese_week=1)
+        n4_html = _japanese_panel_html("2026-12-27", n4_pack)
+        self.assertIn("N4 助词意象 &amp; 动词变形速查抽屉", n4_html)
+        self.assertIn('data-drill-week="n4_pot_vol"', n4_html)
+        self.assertIn('data-drill-week="n4_ba"', n4_html)
+        self.assertIn('data-drill-week="n4_pass_caus"', n4_html)
+        self.assertIn('data-drill-week="n4_mix"', n4_html)
+        # Synthetic listening card merges part & duration cleanly without studio/level/2026 prefix
+        from digest_app.render.english_panel import _learning_item_html
+        syn_listen_html = _learning_item_html(
+            {
+                "title": "Micro Lecture",
+                "source": "TOEFL Studio (Pure Voice)",
+                "level": "TOEFL 100+",
+                "duration": "1:24",
+                "toefl_part": "2026 TOEFL · 微型学术讲座（科技与 AI）",
+                "is_synthetic_toefl": True,
+                "scenario_cn": "SECRET_SCENARIO_SPOILER_XYZ",
+                "local_audio_path": "audio/test.mp3",
+            },
+            "listening",
+            allow_audio_player=True,
+        )
+        self.assertIn("微型学术讲座（科技与 AI） · 1:24", syn_listen_html)
+        self.assertNotIn("TOEFL Studio (Pure Voice)", syn_listen_html)
+        self.assertNotIn("TOEFL 100+", syn_listen_html)
+        self.assertNotIn("2026 TOEFL · ", syn_listen_html)
+        self.assertLess(syn_listen_html.index('class="reveal-box blind-check-box"'), syn_listen_html.index("SECRET_SCENARIO_SPOILER_XYZ"))
         self.assertNotIn('id="panel-speaking"', html)
         self.assertIn('data-subtab-group="english" data-subtab-key="speaking"', html)
         self.assertEqual(html.count('class="nav-button'), 5)

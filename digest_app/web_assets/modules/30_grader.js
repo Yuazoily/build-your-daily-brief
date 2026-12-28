@@ -387,6 +387,46 @@
         });
         container.appendChild(retestBox);
       }
+
+      if (meta?.showDecisionBar && !meta?.isRetest) {
+        const dKey = mode === "jp" ? `jp_${Number(meta.jpIdx || 0)}` : "en";
+        const dBar = document.createElement("div");
+        dBar.className = "grade-decision-bar";
+        dBar.dataset.gradeDecisionKey = dKey;
+        const specs = isZero
+          ? [
+              { action: "checkin", label: "已掌握 · 仅打卡", primary: true },
+              { action: "review_4d", label: "4天后巩固", primary: false },
+              { action: "review_1d", label: "加入明日复习", primary: false },
+            ]
+          : [
+              { action: "review_1d", label: "加入明日复习（1天后）并打卡", primary: true },
+              { action: "review_4d", label: "4天后巩固", primary: false },
+              { action: "checkin", label: "仅打卡不入队", primary: false },
+            ];
+        const statusSpan = document.createElement("span");
+        statusSpan.className = "copy-status grade-decision-status";
+        specs.forEach(({ action, label, primary }) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = primary
+            ? "copy-btn grade-decision-btn is-primary-decision"
+            : "tool-toggle grade-decision-btn";
+          btn.dataset.gradeDecisionAction = action;
+          btn.textContent = label;
+          btn.addEventListener("click", () => {
+            if (typeof commitTranslationDecision === "function") {
+              commitTranslationDecision(mode, meta.jpIdx ?? 0, action, statusSpan);
+            }
+          });
+          dBar.appendChild(btn);
+        });
+        dBar.appendChild(statusSpan);
+        container.appendChild(dBar);
+        if (typeof refreshTranslationDecisionUI === "function") {
+          refreshTranslationDecisionUI();
+        }
+      }
     }
 
     const gradeEnBtn = document.getElementById("grade-en-btn");
@@ -415,13 +455,12 @@
             reference: en.reference_en || "",
             is_retest: false,
           });
-          if (statusEl) {
-            const doneCb = dailyCheckByKey.get("en_output");
-            statusEl.textContent = doneCb && doneCb.checked
-              ? ""
-              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
-          }
-          renderGradeResult(outEl, resp.result, "en", { model: resp.model, userDraft: draft });
+          if (statusEl) statusEl.textContent = "";
+          renderGradeResult(outEl, resp.result, "en", {
+            model: resp.model,
+            userDraft: draft,
+            showDecisionBar: true,
+          });
           const bandNum = Number(resp.result?.band_6_num);
           if (Number.isFinite(bandNum) && bandNum > 0 && typeof recordEnMetricsPatch === "function") {
             recordEnMetricsPatch({ writing: { band: bandNum, mode: "translation" } });
@@ -459,17 +498,14 @@
             japanese_week: JAPANESE_WEEK,
             japanese_level: JAPANESE_LEVEL,
           });
-          if (statusEl) {
-            const doneCb = dailyCheckByKey.get("jp_output");
-            statusEl.textContent = doneCb && doneCb.checked
-              ? ""
-              : "批改完成；点击「完成本题并加入明日复习队列」即可收录复习并打卡";
-          }
+          if (statusEl) statusEl.textContent = "";
           renderGradeResult(outEl, resp.result, "jp", {
             model: resp.model,
             userDraft: draft,
             japaneseWeek: JAPANESE_WEEK,
             japaneseLevel: JAPANESE_LEVEL,
+            showDecisionBar: true,
+            jpIdx: Number(idx),
           });
         } catch (err) {
           if (statusEl) statusEl.textContent = "";
@@ -540,6 +576,7 @@
         }
         maybeCompleteJpRead(allowAutoComplete);
       } else if (quizId === "jp_voca") {
+        if (typeof questionSteppers !== "undefined") questionSteppers.get("jp_voca")?.sync(false);
         maybeCompleteJpRead(allowAutoComplete);
       } else if (quizId === "jp_dlg" || quizId === "jp_qr") {
         maybeCompleteJpListen(allowAutoComplete);

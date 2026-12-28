@@ -340,8 +340,19 @@
     renderNewsSavedPanel();
     applyNewsReadState();
 
+    if (typeof initQuestionStepper === "function" && jpVocabCards.length > 1) {
+      initQuestionStepper({
+        groupId: "jp_voca",
+        cards: jpVocabCards,
+        isLocked: (c) => c.dataset.locked === "1",
+        isCorrect: (c) => c.dataset.answeredCorrect === "1",
+        getFeedback: (c) => c.querySelector(".quiz-feedback"),
+      });
+    }
     initialHydrating = false;
     reconcileCompletedTasks();
+    if (typeof refreshTranslationDecisionUI === "function") refreshTranslationDecisionUI();
+    if (typeof syncAllQuestionSteppers === "function") syncAllQuestionSteppers(true);
     renderToeflProfileCard();
     renderTaskSubProgress();
     activate(location.hash.slice(1) || "today");

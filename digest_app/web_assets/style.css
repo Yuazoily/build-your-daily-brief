@@ -1375,7 +1375,6 @@ p { text-wrap: pretty; }
 }
 
 .audio-player { display: block; width: 100%; height: 40px; }
-.audio-tag { margin-top: 6px; font-size: 12px; color: var(--ok-ink); font-weight: 500; }
 .audio-fallback {
   margin: 10px 0 0;
   padding: 9px 12px;
@@ -2957,4 +2956,127 @@ button.para-ref-badge { cursor: pointer; }
 .demo-ribbon-close:hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.12);
+}
+
+/* Two-stage translation self-check & AI decision bar */
+.trans-decision-row,
+.grade-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.grade-decision-bar {
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.trans-decision-btn.is-selected,
+.grade-decision-btn.is-selected {
+  border-color: var(--ok-border, #16a34a);
+  background: var(--ok-bg, #ecfdf5);
+  color: var(--ok-ink, #166534);
+  font-weight: 600;
+}
+.grade-decision-btn.is-primary-decision {
+  font-weight: 600;
+}
+
+/* Compact 4-line te-form list inside JP cheat sheet */
+.jp-cheat-list {
+  margin: 2px 0 8px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+.jp-cheat-list li {
+  margin: 1px 0;
+}
+
+/* Single-question stepper UI */
+.q-stepper-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.q-stepper-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.q-stepper-pill {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.q-stepper-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.q-stepper-pill.is-correct {
+  border-color: var(--ok-border, #16a34a);
+  background: var(--ok-bg, #ecfdf5);
+  color: var(--ok-ink, #166534);
+}
+.q-stepper-pill.is-correct.is-active {
+  background: var(--ok-ink, #15803d);
+  color: #ffffff;
+}
+.q-stepper-pill.is-wrong {
+  border-color: var(--bad-border, #dc2626);
+  background: var(--bad-bg, #fef2f2);
+  color: var(--bad-ink, #991b1b);
+}
+.q-stepper-pill.is-wrong.is-active {
+  background: var(--bad-ink, #b91c1c);
+  color: #ffffff;
+}
+.q-stepper-toggle {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.q-stepper-next-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+@media (max-width: 480px) {
+  .q-stepper-bar {
+    padding: 8px;
+    gap: 6px;
+  }
+  .q-stepper-pill {
+    min-width: 36px;
+    height: 36px;
+  }
+  .q-stepper-next-btn {
+    min-height: 38px;
+    padding: 6px 14px;
+  }
+  .trans-decision-row,
+  .grade-decision-bar {
+    gap: 6px;
+  }
+  .trans-decision-btn,
+  .grade-decision-btn {
+    min-height: 38px;
+    font-size: 12.5px;
+  }
 }

@@ -2221,14 +2221,12 @@ def _normalize_en_sentence_builder(
         punctuation = raw_punct if raw_punct in {".", "?"} else ("?" if answer.endswith("?") else ".")
         distractor = _WS_RE.sub(" ", str(entry.get("distractor", "")).strip())
 
+        ans_toks = Counter(_normalize_builder_tokens(answer))
+        prefix_toks = Counter(_normalize_builder_tokens(fixed_prefix))
+        suffix_toks = Counter(_normalize_builder_tokens(fixed_suffix))
+        core_toks = ans_toks - prefix_toks - suffix_toks
         if distractor:
             d_norm = distractor.lower()
-            ans_toks = Counter(_normalize_builder_tokens(answer))
-            prefix_toks = Counter(_normalize_builder_tokens(fixed_prefix))
-            suffix_toks = Counter(_normalize_builder_tokens(fixed_suffix))
-            core_toks = ans_toks - prefix_toks - suffix_toks
-            if not any(c.lower() == d_norm for c in chunks):
-                chunks.append(distractor)
             removed = False
             remaining: list[str] = []
             for c in chunks:
@@ -2236,15 +2234,13 @@ def _normalize_en_sentence_builder(
                     removed = True
                     continue
                 remaining.append(c)
-            rem_toks = Counter(_normalize_builder_tokens(" ".join(remaining)))
-            if rem_toks != core_toks:
-                all_toks = rem_toks + Counter(_normalize_builder_tokens(distractor))
-                if all_toks == core_toks:
-                    distractor = ""
-                else:
-                    if not is_fb:
-                        en_builder_stats["invalid"] += 1
-                    return None
+            if removed and Counter(_normalize_builder_tokens(" ".join(remaining))) == core_toks:
+                chunks = remaining
+            distractor = ""
+        if Counter(_normalize_builder_tokens(" ".join(chunks))) != core_toks:
+            if not is_fb:
+                en_builder_stats["invalid"] += 1
+            return None
 
         target_core = answer
         if fixed_prefix and target_core.lower().startswith(fixed_prefix.lower()):
@@ -2780,7 +2776,6 @@ _STAGE2_WRITING_SCHEMA: dict[str, Any] = {
                     "fixed_suffix": {"type": "STRING"},
                     "punctuation": {"type": "STRING", "enum": [".", "?"]},
                     "chunks": {"type": "ARRAY", "items": {"type": "STRING"}},
-                    "distractor": {"type": "STRING"},
                     "answer": {"type": "STRING"},
                     "explanation_cn": {"type": "STRING"},
                 },
@@ -2790,7 +2785,6 @@ _STAGE2_WRITING_SCHEMA: dict[str, Any] = {
                     "fixed_suffix",
                     "punctuation",
                     "chunks",
-                    "distractor",
                     "answer",
                     "explanation_cn",
                 ],
@@ -3116,10 +3110,10 @@ def _build_stage2_writing_prompt(
         "When cn_prompt has two distinct clauses, translate naturally into 2 clean English sentences (or preserve clear clause order). Do NOT put an unnecessary comma before 'because' in standard restrictive causal clauses.\n"
         "   - DERIVE FRAMES SECOND: Write the most natural faithful reference_en FIRST, then derive skeleton_patterns and vocab_hints strictly from that reference_en.\n"
         "3. en_sentence_builder: array of 5 2026 TOEFL Build-a-Sentence drills covering 5 distinct grammar targets (object clause statement word order/tense backshift, relative clause who/that/which, indirect question word order, conditional or concession if/unless/although, and tense/agreement): "
-        "[{context_en (Speaker A's realistic campus/daily remark or question), context_cn (optional short Chinese note stored ONLY for internal metadata, never shown pre-answer), fixed_prefix (0-2 fixed opening words, e.g. 'We asked'), fixed_suffix (0-2 fixed closing words with punctuation, e.g. 'open.'), punctuation ('.' or '?'), chunks (5-8 shuffled phrase/word chunks INCLUDING exactly 1 extra grammar distractor word), distractor (exact 1 extra unused word inside chunks that is NOT in answer), answer (Speaker B's unique grammatically accurate reply = fixed_prefix + core chunks without distractor + fixed_suffix), explanation_cn}]. "
+        "[{context_en (Speaker A's realistic campus/daily remark or question), context_cn (optional short Chinese note stored ONLY for internal metadata, never shown pre-answer), fixed_prefix (0-2 fixed opening words, e.g. 'We asked'), fixed_suffix (0-2 fixed closing words with punctuation, e.g. 'open.'), punctuation ('.' or '?'), chunks (5-8 shuffled phrase/word chunks; EVERY chunk is used once to build answer — NO extra distractor word), answer (Speaker B's unique grammatically accurate reply = fixed_prefix + core chunks + fixed_suffix), explanation_cn}]. "
         "STRICT BUILD-A-SENTENCE RULES:\n"
         "   - NATURAL Q&A PAIR: context_en (Speaker A) and answer (Speaker B) MUST form a natural, direct, logically coherent campus/daily exchange. NEVER pair a direct question with a past-tense report (e.g., NEVER 'Could you tell me when the new lab will open?' -> 'We asked when the new lab would open.'; instead use 'What did you ask the lab manager earlier?' -> 'We asked when the new lab would open.').\n"
         "   - ZERO CLAUSE/WORD-ORDER LEAKAGE: context_en MUST NOT copy answer's core clause or share 3 or more consecutive content words with answer.\n"
-        "   - AUTHENTIC GRAMMAR DISTRACTOR: distractor MUST be exactly 1 plausible grammatical trap word/short chunk (e.g., 'will' vs 'would', 'which' vs 'who', extra 'does'/'did', redundant 'but' with 'although', wrong preposition or agreement), included in chunks and NOT in answer — NEVER an unrelated rare word.\n"
+        "   - ALL-CHUNKS-USED RULE: Every chunk in chunks MUST be used exactly once to assemble answer (= fixed_prefix + core chunks + fixed_suffix) with NO unused distractor word.\n"
     )
 

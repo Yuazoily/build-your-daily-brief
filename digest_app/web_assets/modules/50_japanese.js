@@ -325,6 +325,7 @@
       });
       const el = document.getElementById("jp-builder-score");
       if (el) el.textContent = `${ok} / ${jpBuilderCards.length}`;
+      if (typeof questionSteppers !== "undefined") questionSteppers.get("jp_builder")?.sync(false);
     }
     function getBuilderTargetLen(card) {
       try {
@@ -528,6 +529,15 @@
         gradeBuilderCard(idx, savedBuilder[idx], false);
       }
     });
+    if (typeof initQuestionStepper === "function" && jpBuilderCards.length > 1) {
+      initQuestionStepper({
+        groupId: "jp_builder",
+        cards: jpBuilderCards,
+        isLocked: (c) => c.dataset.locked === "1",
+        isCorrect: (c) => c.dataset.answeredCorrect === "1",
+        getFeedback: (c) => c.querySelector(".quiz-feedback"),
+      });
+    }
 
     // Japanese Particle Cloze (jp_particle_cloze)
     const savedCloze = loadJSON(clozeKey, {});
@@ -539,6 +549,7 @@
       });
       const el = document.getElementById("jp-cloze-score");
       if (el) el.textContent = `${ok} / ${cards.length}`;
+      if (typeof questionSteppers !== "undefined") questionSteppers.get("jp_cloze")?.sync(false);
     }
     function gradeClozePill(btn, persist) {
       const cIdx = btn.dataset.clozeCardIdx;
@@ -634,9 +645,22 @@
       }
       btn.addEventListener("click", () => gradeClozePill(btn, true));
     });
+    if (typeof initQuestionStepper === "function" && jpClozeCards.length > 1) {
+      initQuestionStepper({
+        groupId: "jp_cloze",
+        cards: jpClozeCards,
+        isLocked: (c) => c.dataset.answeredCorrect === "0" || c.dataset.answeredCorrect === "1",
+        isCorrect: (c) => c.dataset.answeredCorrect === "1",
+        getFeedback: (c) => c.querySelector(".quiz-feedback"),
+      });
+    }
 
-    // Offline N5 Conjugation & Grammar 3-Second Reflex Drill (#jp-conjugation-drill)
-    let jpDrillWeek = Number(JAPANESE_WEEK || 1);
+    // Offline N5/N4 Conjugation & Grammar 3-Second Reflex Drill (#jp-conjugation-drill)
+    const activeDrillBtnEl = document.querySelector("[data-drill-week].active");
+    let jpDrillWeek = String(
+      activeDrillBtnEl?.dataset?.drillWeek ||
+        (/^(N4|N3)/i.test(String(JP_STAGE?.tier || JAPANESE_LEVEL)) ? "n4_mix" : String(JAPANESE_WEEK || 1))
+    );
     let jpDrillMode = "mcq";
     let jpDrillTimerOn = true;
     let jpDrillRoundRecorded = false;
@@ -705,7 +729,59 @@
       saveJSON(jpDrillHistoryKey, hist);
     }
     function buildDrillQuestion(weekMode) {
-      const w = weekMode === 4 ? (1 + Math.floor(Math.random() * 4)) : weekMode;
+      const modeStr = String(weekMode || "1");
+      if (modeStr.startsWith("n4_")) {
+        const effMode = modeStr === "n4_mix"
+          ? pickRand(["n4_pot_vol", "n4_ba", "n4_pass_caus"])
+          : modeStr;
+        const v = pickRand(JP_VERB_BANK);
+        if (effMode === "n4_pot_vol") {
+          const specs = [
+            { target: "可能形（能/会）", ans: v.potential, wrong: [v.volitional, v.ba, v.causative, v.te, v.nai] },
+            { target: "意志形（吧/打算）", ans: v.volitional, wrong: [v.potential, v.ba, v.passive, v.ta, v.masu] },
+          ];
+          const sp = pickRand(specs);
+          return {
+            drillKey: `${v.dict}::${sp.target}`,
+            badge: "N4 可能/意志",
+            prompt: `${v.dict}（${v.kana} · ${v.cn}）`,
+            target: `请变出：${sp.target}`,
+            answer: sp.ans,
+            choices: buildDrillChoices(sp.ans, sp.wrong, [v.masu, v.nai, v.te, v.ta, v.ba]),
+            tts: stripReadingHint(sp.ans),
+            tip: `${v.grp}动词：${v.dict} → ${sp.ans}`,
+          };
+        }
+        if (effMode === "n4_ba") {
+          return {
+            drillKey: `${v.dict}::ば条件形`,
+            badge: "N4 ば条件",
+            prompt: `${v.dict}（${v.kana} · ${v.cn}）`,
+            target: "请变出：ば形（假定条件「如果……」）",
+            answer: v.ba,
+            choices: buildDrillChoices(v.ba, [v.potential, v.volitional, v.passive, v.causative, v.te, v.ta], [v.masu, v.nai]),
+            tts: stripReadingHint(v.ba),
+            tip: `${v.grp}动词：${v.dict} → ${v.ba}`,
+          };
+        }
+        const specs = [
+          { target: "被动形（被……）", ans: v.passive, wrong: [v.causative, v.ba, v.volitional, v.nai, v.ta] },
+          { target: "使役形（让/使……）", ans: v.causative, wrong: [v.passive, v.potential, v.ba, v.volitional, v.te] },
+        ];
+        const sp = pickRand(specs);
+        return {
+          drillKey: `${v.dict}::${sp.target}`,
+          badge: "N4 被动/使役",
+          prompt: `${v.dict}（${v.kana} · ${v.cn}）`,
+          target: `请变出：${sp.target}`,
+          answer: sp.ans,
+          choices: buildDrillChoices(sp.ans, sp.wrong, [v.masu, v.nai, v.te, v.ta, v.ba]),
+          tts: stripReadingHint(sp.ans),
+          tip: `${v.grp}动词：${v.dict} → ${sp.ans}`,
+        };
+      }
+      const wNum = Number(modeStr) || 1;
+      const w = wNum === 4 ? (1 + Math.floor(Math.random() * 4)) : wNum;
       if (w === 1) {
         const v = pickRand(JP_VERB_BANK);
         const specs = [
@@ -1117,7 +1193,7 @@
     }
     document.querySelectorAll("[data-drill-week]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        jpDrillWeek = Number(btn.dataset.drillWeek || "1");
+        jpDrillWeek = String(btn.dataset.drillWeek || "1");
         document.querySelectorAll("[data-drill-week]").forEach((b) => {
           b.classList.toggle("active", b === btn);
         });
