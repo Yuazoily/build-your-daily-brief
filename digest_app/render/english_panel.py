@@ -1018,20 +1018,19 @@ def _english_panel_html(
         else "托福听力自测（主旨 / 细节 / 功能 / 态度）"
     )
     return f"""
-    <div class="subtab-strip" role="tablist" aria-label="English sections" data-subtab-group="english">
-      <button class="option-button active" type="button" data-subtab-group="english" data-subtab-key="reading" aria-selected="true">阅读</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="listen" aria-selected="false">听力</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="en_output" aria-selected="false">写作</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="speaking" aria-selected="false">口语</button>
-      <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
-    </div>
-
-    <div class="exam-mode-bar" id="en-exam-mode-bar">
-      <div class="exam-mode-copy">
-        <strong>渐进备考模式</strong>
-        <span id="en-exam-mode-desc">轻量日练（不限时、可复听）；开启后锁听力进度条并启用限时与整篇写作。</span>
+    <div class="panel-toolbar">
+      <div class="subtab-strip" role="tablist" aria-label="English sections" data-subtab-group="english">
+        <button class="option-button active" type="button" data-subtab-group="english" data-subtab-key="reading" aria-selected="true">阅读</button>
+        <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="listen" aria-selected="false">听力</button>
+        <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="en_output" aria-selected="false">写作</button>
+        <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="speaking" aria-selected="false">口语</button>
+        <button class="option-button" type="button" data-subtab-group="english" data-subtab-key="extensive" aria-selected="false">拓展 ({len(extensive_listening) + len(extensive_reading)})</button>
       </div>
-      <button type="button" class="tool-toggle exam-mode-toggle" id="en-exam-mode-toggle" aria-pressed="false">托福实战模式：关</button>
+
+      <div class="exam-mode-bar" id="en-exam-mode-bar">
+        <span class="exam-mode-desc" id="en-exam-mode-desc">日练模式（不限时、可复听）</span>
+        <button type="button" class="tool-toggle exam-mode-toggle" id="en-exam-mode-toggle" aria-pressed="false">托福实战模式：关</button>
+      </div>
     </div>
 
     <div data-subtab-panel="english" data-subtab-key="reading">
@@ -1039,7 +1038,7 @@ def _english_panel_html(
         <div class="section-heading">
           <div>
             <h2>托福短文精练与表达积累</h2>
-            <p class="scene-sub">短文阅读、补全单词与表达积累。</p>
+            <p class="scene-sub">对照短文原文完成理解自测，随后练习补全单词与表达积木。</p>
           </div>
         </div>
         <div class="exam-timer-bar" id="en-read-timer-bar" hidden>
@@ -1049,8 +1048,14 @@ def _english_panel_html(
             <button type="button" class="tool-toggle" id="en-read-timer-reset">重置</button>
           </div>
         </div>
-        {_reading_passage_html(reading_passage_obj)}
-        {_quiz_html('en_read', f'托福阅读自测（共 {len(reading_quiz_items)} 题）', reading_quiz_items)}
+        <div class="split-study-layout">
+          <div class="split-pane-source">
+            {_reading_passage_html(reading_passage_obj)}
+          </div>
+          <div class="split-pane-work">
+            {_quiz_html('en_read', f'托福阅读自测（共 {len(reading_quiz_items)} 题）', reading_quiz_items)}
+          </div>
+        </div>
         {_word_completion_html(word_completion)}
         <div class="sub-section">
           <h3>本篇可抄进作文的 3 块积木</h3>
@@ -1072,13 +1077,19 @@ def _english_panel_html(
           <span>模考锁定：仅允许顺序播放 1 遍，禁用拖动重听（交卷后自动解锁复盘）</span>
           <button type="button" class="tool-toggle" id="en-listen-unlock-review">切回精听复盘</button>
         </div>
-        {_learning_item_html(primary_listening, 'listening', allow_audio_player=True, toefl_listening=(study_pack.get('toefl_listening') or study_pack.get('ielts_listening')))}
-        <div class="toefl-audio-done-hint" id="toefl-audio-done-hint" hidden>✓ 音频已播放完毕，可以展开题目核对</div>
-        <details class="reveal-box toefl-quiz-gate">
-          <summary>{listen_gate_summary}</summary>
-          {_quiz_html('en_listen', listen_quiz_heading, listen_quiz_items, is_choose_response=is_choose_response)}
-        </details>
-        {_blanks_html(study_pack.get('listening_blanks') or [])}
+        <div class="split-study-layout">
+          <div class="split-pane-source">
+            {_learning_item_html(primary_listening, 'listening', allow_audio_player=True, toefl_listening=(study_pack.get('toefl_listening') or study_pack.get('ielts_listening')))}
+            <div class="toefl-audio-done-hint" id="toefl-audio-done-hint" hidden>✓ 音频已播放完毕，可以展开题目核对</div>
+          </div>
+          <div class="split-pane-work">
+            <details class="reveal-box toefl-quiz-gate">
+              <summary>{listen_gate_summary}</summary>
+              {_quiz_html('en_listen', listen_quiz_heading, listen_quiz_items, is_choose_response=is_choose_response)}
+            </details>
+            {_blanks_html(study_pack.get('listening_blanks') or [])}
+          </div>
+        </div>
         <div class="sub-section">
           <h3>高频动宾 / 介词词块</h3>
           <div class="chunk-grid">{collocations}</div>

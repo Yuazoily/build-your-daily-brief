@@ -189,7 +189,7 @@ def _page(
     pack = study_pack or fallback_study_pack(run_date)
     build_ver = build_version if build_version is not None else _resolve_build_version(run_date)
     v_q = escape(build_ver, quote=True)
-    generated_at = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
+    generated_time = datetime.now().astimezone().strftime("%H:%M")
     base = _normalize_asset_base(asset_base)
     resolved_style = escape(style_href or f"{base}assets/{STYLE_CSS_FILE}", quote=True)
     resolved_sync_merge = escape(sync_merge_src or f"{base}assets/{SYNC_MERGE_JS_FILE}", quote=True)
@@ -242,7 +242,7 @@ def _page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f8f9fb">
+  <meta name="theme-color" content="#f7f8f9" id="meta-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -252,66 +252,98 @@ def _page(
   <link rel="manifest" href="{manifest_href}">
   <link rel="icon" type="image/svg+xml" href="{icon_svg_href}">
   <link rel="apple-touch-icon" sizes="180x180" href="{apple_icon_href}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
   <title>Daily Brief · {escape(run_date)}</title>
   <link rel="stylesheet" href="{resolved_style}">
 </head>
 <body>
-{demo_ribbon_html}  <div class="site-header">
-    <header class="topbar">
-      <div class="topbar-brand">
-        <h1>Daily Brief</h1>
-        <p><span class="nowrap">{escape(run_date)}</span> · <span class="nowrap">Updated {escape(generated_at)}</span></p>
-      </div>
-      <nav class="bottom-nav" role="tablist" aria-label="Page navigation">
-        <button class="nav-button active" type="button" role="tab" aria-selected="true" aria-controls="panel-today" data-tab="today">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-          </svg><span>Today</span>
-        </button>
-        <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-review" data-tab="review">
-          <span class="nav-badge" id="review-nav-badge" hidden>0</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
-          </svg><span>Review</span>
-        </button>
-        <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-english" data-tab="english">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a9 9 0 0 1 18 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>
-          </svg><span>English</span>
-        </button>
-        <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-japanese" data-tab="japanese">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
-          </svg><span>Japanese</span>
-        </button>
-        <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-news" data-tab="news">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V5"/>
-            <path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/>
-          </svg><span>News</span>
-        </button>
-      </nav>
-      <span class="live" id="cloud-sync-pill">Daily study hub</span>
-    </header>
+{demo_ribbon_html}  <div class="app-shell">
+    <div class="site-header">
+      <header class="topbar">
+        <div class="topbar-brand">
+          <span class="brand-mark" aria-hidden="true">DB</span>
+          <div class="brand-copy">
+            <h1>Daily Brief</h1>
+            <p class="topbar-meta"><span class="nowrap">{escape(run_date)}</span> · <span class="nowrap">Updated {escape(generated_time)}</span></p>
+          </div>
+        </div>
+        <nav class="bottom-nav" role="tablist" aria-label="Page navigation">
+          <button class="nav-button active" type="button" role="tab" aria-selected="true" aria-controls="panel-today" data-tab="today">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+            </svg><span>Today</span>
+          </button>
+          <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-review" data-tab="review">
+            <span class="nav-badge" id="review-nav-badge" hidden>0</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+            </svg><span>Review</span>
+          </button>
+          <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-english" data-tab="english">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a9 9 0 0 1 18 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>
+            </svg><span>English</span>
+          </button>
+          <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-japanese" data-tab="japanese">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+            </svg><span>Japanese</span>
+          </button>
+          <button class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-news" data-tab="news">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V5"/>
+              <path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/>
+            </svg><span>News</span>
+          </button>
+        </nav>
+        <div class="sidebar-subnav" aria-label="快速直达">
+          <div class="sidebar-subnav-group">
+            <div class="sidebar-subnav-label">English</div>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="english" data-sidebar-subtab="reading" data-sidebar-task="en_reading"><span class="sidebar-dot" aria-hidden="true"></span><span>阅读与补全</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="english" data-sidebar-subtab="listen" data-sidebar-task="en_listen"><span class="sidebar-dot" aria-hidden="true"></span><span>听力精练</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="english" data-sidebar-subtab="en_output" data-sidebar-task="en_output"><span class="sidebar-dot" aria-hidden="true"></span><span>连词与写作</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="english" data-sidebar-subtab="speaking" data-sidebar-task="en_speaking"><span class="sidebar-dot" aria-hidden="true"></span><span>口语跟读</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="english" data-sidebar-subtab="extensive"><span class="sidebar-dot is-optional" aria-hidden="true"></span><span>拓展泛读</span></button>
+          </div>
+          <div class="sidebar-subnav-group">
+            <div class="sidebar-subnav-label">Japanese</div>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="japanese" data-sidebar-subtab="jp_read" data-sidebar-task="jp_read"><span class="sidebar-dot" aria-hidden="true"></span><span>词汇·读解</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="japanese" data-sidebar-subtab="jp_grammar" data-sidebar-task="jp_grammar"><span class="sidebar-dot" aria-hidden="true"></span><span>语法·拼句</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="japanese" data-sidebar-subtab="jp_output" data-sidebar-task="jp_output"><span class="sidebar-dot" aria-hidden="true"></span><span>变形·造句</span></button>
+            <button class="sidebar-subbtn" type="button" data-sidebar-tab="japanese" data-sidebar-subtab="jp_listen" data-sidebar-task="jp_listen"><span class="sidebar-dot" aria-hidden="true"></span><span>听解·辨音</span></button>
+          </div>
+        </div>
+        <div class="topbar-utility">
+          <button class="theme-toggle-btn" id="theme-toggle-btn" type="button" aria-label="切换深浅主题" aria-pressed="false">
+            <svg class="theme-ico theme-ico-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            <svg class="theme-ico theme-ico-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <span class="theme-toggle-label">浅色</span>
+          </button>
+          <span class="live" id="cloud-sync-pill">Daily study hub</span>
+        </div>
+      </header>
+    </div>
+    <main class="app">
+      <section id="panel-today" class="panel" role="tabpanel">
+        {_today_panel_html(run_date, pack, yesterday_pack, external_tasks=resolved_ext_tasks)}
+      </section>
+      <section id="panel-review" class="panel" role="tabpanel" hidden>
+        {_review_panel_html(run_date)}
+      </section>
+      <section id="panel-english" class="panel" role="tabpanel" hidden>
+        {_english_panel_html(learning_snapshot, pack, external_tasks=resolved_ext_tasks)}
+      </section>
+      <section id="panel-japanese" class="panel" role="tabpanel" hidden>
+        {_japanese_panel_html(run_date, pack)}
+      </section>
+      <section id="panel-news" class="panel" role="tabpanel" hidden data-news-lang="zh">
+        {_market_html(market_snapshot)}
+        {_news_html(articles, news_takeaways=news_takeaways)}
+      </section>
+    </main>
   </div>
-  <main class="app">
-    <section id="panel-today" class="panel" role="tabpanel">
-      {_today_panel_html(run_date, pack, yesterday_pack, external_tasks=resolved_ext_tasks)}
-    </section>
-    <section id="panel-review" class="panel" role="tabpanel" hidden>
-      {_review_panel_html(run_date)}
-    </section>
-    <section id="panel-english" class="panel" role="tabpanel" hidden>
-      {_english_panel_html(learning_snapshot, pack, external_tasks=resolved_ext_tasks)}
-    </section>
-    <section id="panel-japanese" class="panel" role="tabpanel" hidden>
-      {_japanese_panel_html(run_date, pack)}
-    </section>
-    <section id="panel-news" class="panel" role="tabpanel" hidden data-news-lang="zh">
-      {_market_html(market_snapshot)}
-      {_news_html(articles, news_takeaways=news_takeaways)}
-    </section>
-  </main>
   <script id="daily-brief-config" type="application/json">{runtime_config}</script>
   <script src="{resolved_sync_merge}" defer></script>
   <script src="{resolved_jp_banks}" defer></script>
@@ -376,8 +408,8 @@ def write_local_site(
                 "start_url": f"{base}?source=pwa",
                 "scope": base,
                 "display": "standalone",
-                "background_color": "#f8f9fb",
-                "theme_color": "#1d4ed8",
+                "background_color": "#f7f8f9",
+                "theme_color": "#18181b",
                 "icons": [
                     {
                         "src": "icon.svg" if is_relative_base else f"{base}icon.svg",
@@ -421,7 +453,7 @@ def write_local_site(
         "  Referrer-Policy: no-referrer\n"
         "  X-Robots-Tag: noindex, nofollow\n"
         "  Permissions-Policy: camera=(), geolocation=(), payment=(), usb=()\n"
-        "  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob: https:; connect-src 'self' https://cloudflareinsights.com; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'\n"
+        "  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https:; media-src 'self' blob: https:; connect-src 'self' https://cloudflareinsights.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'\n"
         "/\n  Cache-Control: no-cache\n"
         "/index.html\n  Cache-Control: no-cache\n"
         "/manifest.json\n  Cache-Control: no-cache\n"

@@ -399,12 +399,18 @@ def _jp_reading_html(reading_item: dict[str, Any] | None) -> str:
         </div>
         <button class="tool-toggle" type="button" id="toggle-jp-read-ruby" aria-pressed="false">假名注音：关</button>
       </div>
-      <div id="jp-reading-box" class="jp-reading-box hide-ruby" lang="ja">
-        {info_html}
-        <p class="jp-reading-body">{body_html}</p>
+      <div class="split-study-layout">
+        <div class="split-pane-source">
+          <div id="jp-reading-box" class="jp-reading-box hide-ruby" lang="ja">
+            {info_html}
+            <p class="jp-reading-body">{body_html}</p>
+          </div>
+          {trans_html}
+        </div>
+        <div class="split-pane-work">
+          {qs_html}
+        </div>
       </div>
-      {qs_html}
-      {trans_html}
     </section>
     """
 

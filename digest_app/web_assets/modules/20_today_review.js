@@ -493,6 +493,7 @@
         const card = taskCardByKey.get(key);
         if (card) card.classList.toggle("is-done", cb.checked);
       });
+      if (typeof syncSidebarTaskDots === "function") syncSidebarTaskDots(doneMap);
       const total = dailyChecks.length;
       const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
       const fill = document.getElementById("progress-fill");

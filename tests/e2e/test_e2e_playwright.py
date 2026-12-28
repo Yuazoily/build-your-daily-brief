@@ -25,6 +25,7 @@ DEFAULT_CHROME_PATHS = (
 
 VIEWPORTS: tuple[tuple[str, int, int], ...] = (
     ("desktop", 1440, 900),
+    ("tablet", 834, 1112),
     ("nav_boundary", 769, 900),
     ("mobile", 390, 844),
 )
@@ -543,7 +544,36 @@ class PlaywrightE2ETests(unittest.TestCase):
                         self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:{tab_name}")
 
                     page.locator('.nav-button[data-tab="today"]').click()
-                    if width >= 769:
+                    if width >= 1024:
+                        desktop_metrics = page.evaluate(
+                            """() => {
+                                const hdr = document.querySelector('.site-header').getBoundingClientRect();
+                                const main = document.querySelector('main.app').getBoundingClientRect();
+                                return { hdrRight: hdr.right, mainLeft: main.left, hdrTop: hdr.top, hdrWidth: hdr.width };
+                            }"""
+                        )
+                        self.assertGreaterEqual(desktop_metrics["hdrWidth"], 200)
+                        self.assertLessEqual(
+                            desktop_metrics["hdrRight"],
+                            desktop_metrics["mainLeft"] + 2,
+                            f"[{vp_name}] Desktop sidebar overlaps main workspace: {desktop_metrics}",
+                        )
+                        page.evaluate("window.scrollTo(0, 400)")
+                        page.wait_for_timeout(100)
+                        scrolled = page.evaluate(
+                            """() => {
+                                const hdr = document.querySelector('.site-header').getBoundingClientRect();
+                                return {
+                                    top: hdr.top,
+                                    sw: document.documentElement.scrollWidth,
+                                    vw: window.innerWidth,
+                                };
+                            }"""
+                        )
+                        self.assertGreaterEqual(scrolled["top"], -1)
+                        self.assertLessEqual(scrolled["top"], 2)
+                        self.assertLessEqual(scrolled["sw"], scrolled["vw"])
+                    elif width >= 768:
                         initial = page.evaluate(
                             """() => {
                                 const hdr = document.querySelector('.site-header').getBoundingClientRect();
@@ -554,7 +584,7 @@ class PlaywrightE2ETests(unittest.TestCase):
                         self.assertLessEqual(
                             initial["hdrBottom"],
                             initial["contentTop"] + 2,
-                            f"[{vp_name}] Header overlaps main content initially: {initial}",
+                            f"[{vp_name}] Tablet header overlaps main content initially: {initial}",
                         )
                         page.evaluate("window.scrollTo(0, 400)")
                         page.wait_for_timeout(100)
@@ -1292,3 +1322,65 @@ class PlaywrightE2ETests(unittest.TestCase):
             en_card = next((c for c in hist_after_en_add if c.get("id") == f"en_{DEMO_DATE}"), None)
             self.assertIsNotNone(en_card)
             self.assertEqual(en_card["interval_days"], 1)
+
+    def test_redesign_theme_sidebar_splitpane_and_shortcuts(self) -> None:
+        with self._open_page(1440, 900) as page:
+            # 1) Theme toggle switches to dark, persists on reload, and toggles back to light
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.theme"), "light")
+            page.locator("#theme-toggle-btn").click()
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.theme"), "dark")
+            self.assertEqual(page.evaluate("() => localStorage.getItem('db_theme_v1')"), "dark")
+            page.reload(wait_until="networkidle")
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.theme"), "dark")
+            page.locator("#theme-toggle-btn").click()
+            self.assertEqual(page.evaluate("() => document.documentElement.dataset.theme"), "light")
+
+            # 2) Desktop sidebar sub-nav jumps directly to English Listening in 1 click
+            page.locator('.sidebar-subbtn[data-sidebar-tab="english"][data-sidebar-subtab="listen"]').click()
+            self.assertTrue(page.locator('[data-subtab-panel="english"][data-subtab-key="listen"]').is_visible())
+
+            # 3) Split-pane study layout sits side-by-side on desktop (1440px)
+            page.locator('.sidebar-subbtn[data-sidebar-tab="english"][data-sidebar-subtab="reading"]').click()
+            split_desktop = page.evaluate(
+                """() => {
+                    const wrap = document.querySelector('[data-subtab-panel="english"][data-subtab-key="reading"] .split-study-layout');
+                    const src = wrap.querySelector('.split-pane-source').getBoundingClientRect();
+                    const work = wrap.querySelector('.split-pane-work').getBoundingClientRect();
+                    return { srcRight: src.right, workLeft: work.left, srcTop: src.top, workTop: work.top };
+                }"""
+            )
+            self.assertLessEqual(split_desktop["srcRight"], split_desktop["workLeft"] + 2)
+            self.assertAlmostEqual(split_desktop["srcTop"], split_desktop["workTop"], delta=6)
+
+            # 4) Keyboard shortcuts: typing '1' inside textarea does NOT select quiz option; outside navigates stepper & selects
+            page.locator('.sidebar-subbtn[data-sidebar-tab="english"][data-sidebar-subtab="en_output"]').click()
+            page.locator("#en-start-blind").click()
+            draft = page.locator("#en-draft-box")
+            draft.click()
+            draft.press("1")
+            self.assertIn("1", draft.input_value())
+
+            # Switch to Japanese vocab stepper to verify ArrowRight/ArrowLeft + '1' selection
+            page.locator('.sidebar-subbtn[data-sidebar-tab="japanese"][data-sidebar-subtab="jp_read"]').click()
+            counter = page.locator('[data-stepper-counter="jp_voca"]')
+            self.assertIn("1 /", counter.inner_text())
+            page.locator("body").press("ArrowRight")
+            self.assertIn("2 /", counter.inner_text())
+            page.locator("body").press("ArrowLeft")
+            self.assertIn("1 /", counter.inner_text())
+            page.locator("body").press("1")
+            first_jp_card = page.locator('[data-quiz-card="jp_voca-0"]')
+            self.assertEqual(first_jp_card.get_attribute("data-locked"), "1")
+
+        # 5) Split-pane stacks vertically on mobile (390px)
+        with self._open_page(390, 844) as page:
+            page.locator('.nav-button[data-tab="english"]').click()
+            split_mobile = page.evaluate(
+                """() => {
+                    const wrap = document.querySelector('[data-subtab-panel="english"][data-subtab-key="reading"] .split-study-layout');
+                    const src = wrap.querySelector('.split-pane-source').getBoundingClientRect();
+                    const work = wrap.querySelector('.split-pane-work').getBoundingClientRect();
+                    return { srcBottom: src.bottom, workTop: work.top };
+                }"""
+            )
+            self.assertLessEqual(split_mobile["srcBottom"], split_mobile["workTop"] + 2)

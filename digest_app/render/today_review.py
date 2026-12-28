@@ -147,99 +147,98 @@ def _today_panel_html(
     total_count = en_count + jp_count
 
     return f"""
-    <section class="today-stage">
-      <div class="today-stage-left">
-        <div class="stage-meta-row">
-          <span class="stage-pill">{_svg_icon("spark", 14)}<span>{escape(run_date)} 学习动线</span></span>
-          <span class="badge-tag">{escape(str(study_pack.get('japanese_level', 'N5-starter')))}</span>
-        </div>
-        <h2>今日 {total_count} 项核心打卡</h2>
-        <div id="next-action-wrap" class="next-action-card">
-          <div class="next-action-info">
-            <strong id="next-action-title">英语阅读 + 补全单词</strong>
-            <p id="next-action-desc">{escape(first_desc)}</p>
+    <section class="today-header">
+      <div class="today-header-top">
+        <div class="today-title-group">
+          <h2>今日 {total_count} 项核心打卡</h2>
+          <div class="today-meta-inline">
+            <span class="meta-text data-number">{escape(run_date)}</span>
+            <span class="badge-tag">{escape(str(study_pack.get('japanese_level', 'N5-starter')))}</span>
           </div>
-          <button class="stage-primary-link" type="button" id="next-action-btn"
-                  data-jump-tab="english" data-jump-subtab="reading">去阅读 →</button>
         </div>
-      </div>
-      <div class="today-stats-panel">
-        <div class="streak-box">
+        <div class="streak-pill">
           <strong id="streak-count" class="data-number">0 天</strong>
-          <span>连续完成</span>
+          <span class="streak-pill-sep">·</span>
           <small id="streak-hint" class="streak-hint">勾满 {total_count} 项即计入</small>
         </div>
-        <div class="progress-track-wrap">
-          <div class="progress-meta">
-            <span id="progress-label" class="data-number">今日进度 0 / {total_count}</span>
-          </div>
-          <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
-        </div>
       </div>
+      <div class="today-progress-row">
+        <div class="progress-track"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+        <span id="progress-label" class="progress-label-inline data-number">今日进度 0 / {total_count}</span>
+      </div>
+    </section>
+
+    <section id="next-action-wrap" class="next-action-bar">
+      <div class="next-action-info">
+        <strong id="next-action-title">英语阅读 + 补全单词</strong>
+        <p id="next-action-desc">{escape(first_desc)}</p>
+      </div>
+      <button class="stage-primary-link" type="button" id="next-action-btn"
+              data-jump-tab="english" data-jump-subtab="reading">去阅读 →</button>
     </section>
 
     <div class="tracks-grid">
       <section class="track-card track-en">
         <div class="track-head">
           <h3>English 英语输入输出</h3>
-          <span class="track-count">{en_count} 项任务</span>
+          <span class="track-count data-number">{en_count} 项任务</span>
         </div>
         <div class="track-list">{en_rows}</div>
       </section>
       <section class="track-card track-jp">
         <div class="track-head">
           <h3>Japanese 日语精练</h3>
-          <span class="track-count">{jp_count} 项任务</span>
+          <span class="track-count data-number">{jp_count} 项任务</span>
         </div>
         <div class="track-list">{jp_rows}</div>
       </section>
     </div>
 
-    <section class="toefl-profile-card" id="toefl-profile-card">
-      <div class="toefl-profile-head">
-        <div>
-          <h3>TOEFL 1.0–6.0 四科能力画像</h3>
-          <p class="scene-sub" id="toefl-profile-meta">近 14 天做题数据汇总</p>
+    <div class="today-insights-grid">
+      <section class="toefl-profile-card" id="toefl-profile-card">
+        <div class="toefl-profile-head">
+          <div>
+            <h3>TOEFL 1.0–6.0 四科能力画像</h3>
+            <p class="scene-sub" id="toefl-profile-meta">近 14 天做题数据汇总</p>
+          </div>
+          <div class="toefl-overall-pill">
+            <strong id="toefl-overall-band" class="data-number">--</strong>
+            <span id="toefl-overall-cefr">待积累</span>
+          </div>
         </div>
-        <div class="toefl-overall-pill">
-          <strong id="toefl-overall-band" class="data-number">--</strong>
-          <span id="toefl-overall-cefr">待积累</span>
+        <div class="toefl-band-grid">
+          <div class="toefl-band-tile"><span>Reading</span><strong id="toefl-band-reading" class="data-number">--</strong><small id="toefl-acc-reading">尚无记录</small></div>
+          <div class="toefl-band-tile"><span>Listening</span><strong id="toefl-band-listening" class="data-number">--</strong><small id="toefl-acc-listening">尚无记录</small></div>
+          <div class="toefl-band-tile"><span>Writing</span><strong id="toefl-band-writing" class="data-number">--</strong><small id="toefl-acc-writing">尚无记录</small></div>
+          <div class="toefl-band-tile"><span>Speaking</span><strong id="toefl-band-speaking" class="data-number">--</strong><small id="toefl-acc-speaking">尚无记录</small></div>
         </div>
-      </div>
-      <div class="toefl-band-grid">
-        <div class="toefl-band-tile"><span>Reading</span><strong id="toefl-band-reading" class="data-number">--</strong><small id="toefl-acc-reading">尚无记录</small></div>
-        <div class="toefl-band-tile"><span>Listening</span><strong id="toefl-band-listening" class="data-number">--</strong><small id="toefl-acc-listening">尚无记录</small></div>
-        <div class="toefl-band-tile"><span>Writing</span><strong id="toefl-band-writing" class="data-number">--</strong><small id="toefl-acc-writing">尚无记录</small></div>
-        <div class="toefl-band-tile"><span>Speaking</span><strong id="toefl-band-speaking" class="data-number">--</strong><small id="toefl-acc-speaking">尚无记录</small></div>
-      </div>
-      <details class="reveal-box" id="toefl-weak-drawer" style="margin-top:10px;">
-        <summary>近 14 天高频弱项与错词</summary>
-        <div id="toefl-weak-summary" class="toefl-weak-summary">
-          <p class="muted-note">完成今日听读、补全单词、写作或口语评测后，这里会自动沉淀错题型与易错词。</p>
-        </div>
-      </details>
-    </section>
+        <details class="reveal-box" id="toefl-weak-drawer">
+          <summary>近 14 天高频弱项与错词</summary>
+          <div id="toefl-weak-summary" class="toefl-weak-summary">
+            <p class="muted-note">完成今日听读、补全单词、写作或口语评测后，这里会自动沉淀错题型与易错词。</p>
+          </div>
+        </details>
+      </section>
 
-    <section class="review-teaser" id="today-review-summary">
-      <div>
-        <h3>FSRS 智能回译复习队列</h3>
-        <p class="scene-sub" id="today-review-text">今日暂无待复习内容，可在句子自查或 AI 批改后按需加入复习，错题也会自动收录。</p>
-      </div>
-      <button class="copy-btn" type="button" data-jump-tab="review">进入 Review 页 →</button>
-    </section>
+      <section class="review-teaser" id="today-review-summary">
+        <div class="review-teaser-body">
+          <h3>FSRS 智能回译复习</h3>
+          <p class="scene-sub" id="today-review-text">今日暂无待复习内容，可在句子自查或 AI 批改后按需加入复习，错题也会自动收录。</p>
+        </div>
+        <button class="tool-toggle" type="button" data-jump-tab="review">进入 Review 页 →</button>
+      </section>
+    </div>
     """
 
 
 def _review_panel_html(run_date: str) -> str:
     return f"""
-    <section class="panel-stage stage-review">
-      <div class="stage-heading-row">
-        <div>
-          <h2>FSRS 智能回译复习</h2>
-          <p class="stage-sub">{escape(run_date)} · 按记忆曲线安排复习</p>
-        </div>
-        <span class="stage-count-pill" id="review-count-pill">0 题待复习</span>
+    <section class="page-head">
+      <div>
+        <h2>FSRS 智能回译复习</h2>
+        <p class="page-head-sub">{escape(run_date)} · 按记忆曲线安排复习</p>
       </div>
+      <span class="stage-count-pill data-number" id="review-count-pill">0 题待复习</span>
     </section>
 
     <section class="section-band">
