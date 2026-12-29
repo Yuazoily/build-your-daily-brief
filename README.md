@@ -79,7 +79,7 @@
 
 1. 点击右上角 **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)**（建议选 `Private` 私有仓库）。
 2. （可选）打开在线演示里的 **「配置向导（Studio）」**，勾选你想学的科目、考试预设、主题和新闻分类，下载生成的 `brief.config.yaml` 覆盖仓库根目录文件。
-3. 照着 [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md) 开启 GitHub Pages 并填入 1 个 AI Key，手动点一次运行即可上线！
+3. 照着 [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md)（内含 **GitHub 学生权益包免费领域名/Pro、免费 AI 额度、自定义域名绑定、手机添加桌面 App 与常见问题**）开启 GitHub Pages 并填入 1 个 AI Key，手动点一次运行即可上线！
 
 ### 本地预览 / 开发
 
@@ -99,7 +99,7 @@ npm --prefix web run dev
 | 文件 | 作用 |
 | :--- | :--- |
 | [brief.config.yaml](./brief.config.yaml) | 唯一核心配置文件（模块开关、考试预设、自由分类、AI 服务商、刷新时间） |
-| [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) | 两档云端自动上线保姆级指南（3 分钟纯 GitHub / 进阶 Cloudflare 完整版） |
+| [DEPLOY_GUIDE.md](./DEPLOY_GUIDE.md) | 零成本全自动上线指南（学生权益包 / 免费域名 / AI 额度 / 自定义域名 / 两档部署 / FAQ） |
 | [CUSTOMIZE_WITH_AI.md](./CUSTOMIZE_WITH_AI.md) | 给 AI 编程助手看的 v2 架构地图、护栏与必跑验收命令 |
 | [presets/](./presets/) | 内置英语考试预设、日语 JLPT 阶段预设与 5 套开箱场景包 |
 | [SKILL.md](./SKILL.md) | Agent Skill 极薄入口 |

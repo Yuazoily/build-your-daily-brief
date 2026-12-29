@@ -42,7 +42,7 @@
    - **Tier 1 (Default · 3 min · GitHub Pages only)**: GitHub Actions refreshes daily at 07:00 and deploys directly to GitHub Pages with just 1 AI API key.
    - **Tier 2 (Optional upgrade · Cloudflare Pages + D1)**: Adds cross-device cloud sync and live in-browser AI essay grading & pronunciation coaching.
 
-See [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md) to launch in 3 minutes, or [**CUSTOMIZE_WITH_AI.md**](./CUSTOMIZE_WITH_AI.md) for the v2 developer/AI guide.
+See [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md) for **GitHub Student Developer Pack perks (free Pro + free domain)**, free AI API quotas, custom domain binding (Cloudflare Pages & GitHub Pages), mobile PWA installation, FAQ, and two-tier cloud launch. See [**CUSTOMIZE_WITH_AI.md**](./CUSTOMIZE_WITH_AI.md) for the v2 developer/AI guide.
 
 ## License
 
