@@ -111,41 +111,50 @@ _JP_GRAMMAR_TARGETS: tuple[dict[str, Any], ...] = (
     {"pattern": "〜ましょう/〜ませんか", "hint": "提议一起做/礼貌邀约", "min_week": 1},
     {"pattern": "時間・頻度（毎日/毎週/〜時に）", "hint": "基本时间点与频率副词", "min_week": 1},
     {"pattern": "場所の位置（上/下/中/前/横）", "hint": "方位名词存在句（〜の上に）", "min_week": 1},
-    # Week 2: i/na-adjectives 4 forms + preference/ability/comparison
-    {"pattern": "い形容詞・な形容詞4変化", "hint": "形容词肯定/否定/过去礼貌体", "min_week": 2},
-    {"pattern": "〜が好き/上手/欲しい", "hint": "喜好、擅长与愿望表达", "min_week": 2},
-    {"pattern": "〜より〜ほうが", "hint": "比较句（比……更……）", "min_week": 2},
-    # Week 3: verb te-form patterns
+    # Week 2: i/na-adjectives 4 forms, chaining, preference/ability, comparison, polite reason/contrast
+    {"pattern": "い形容詞4変化（〜い/くない/かった/くなかった）", "hint": "い形容词现在/过去肯定与否定", "min_week": 2},
+    {"pattern": "な形容詞4変化（〜です/じゃありません/でした）", "hint": "な形容词现在/过去肯定与否定", "min_week": 2},
+    {"pattern": "〜が好き/嫌い/上手/下手/欲しい", "hint": "喜好、擅长与愿望表达（用が）", "min_week": 2},
+    {"pattern": "〜より〜ほうが〜 / 一番〜", "hint": "比较句与最高级", "min_week": 2},
+    {"pattern": "形容詞の接続（〜くて / 〜で）", "hint": "形容词并列连接两个评价", "min_week": 2},
+    {"pattern": "〜ですが / 〜けど（逆接）", "hint": "礼貌体简单转折", "min_week": 2},
+    {"pattern": "〜から（理由・礼貌体接続）", "hint": "简单原因说明（接礼貌体）", "min_week": 2},
+    {"pattern": "程度副詞（とても/少し/あまり〜ない/ぜんぜん〜ない）", "hint": "形容词程度修饰与否定呼应", "min_week": 2},
+    {"pattern": "形容詞の名詞修飾（〜い名詞 / 〜な名詞 / どんな〜）", "hint": "形容词直接修饰名词与提问", "min_week": 2},
+    # Week 3: pure N5 verb te-form patterns
     {"pattern": "〜てください", "hint": "礼貌请求对方做某事", "min_week": 3},
     {"pattern": "〜ています", "hint": "正在进行或持续状态", "min_week": 3},
     {"pattern": "〜て、〜（動作の順序）", "hint": "用て形顺接两个动作", "min_week": 3},
-    {"pattern": "〜てみる", "hint": "试着做某事", "min_week": 3},
+    {"pattern": "〜てから", "hint": "做完A之后再做B", "min_week": 3},
     {"pattern": "〜てもいい/てはいけない", "hint": "许可/禁止", "min_week": 3},
-    {"pattern": "〜ておく", "hint": "提前做好准备", "min_week": 3},
-    {"pattern": "〜てしまう", "hint": "不小心/完全……", "min_week": 3},
-    # Week 4: nai/ta-form & N5-N4 compound clauses
+    # Week 4: pure N5 nai/ta-form & core compound clauses
     {"pattern": "〜たいです", "hint": "想做某事（第一人称愿望）", "min_week": 4},
     {"pattern": "〜ことができる", "hint": "能够/会做……", "min_week": 4},
     {"pattern": "〜ので/から", "hint": "因为……所以……", "min_week": 4},
     {"pattern": "〜と思います", "hint": "表达个人观点或推测", "min_week": 4},
     {"pattern": "〜たり〜たりする", "hint": "有时……有时……（列举）", "min_week": 4},
-    {"pattern": "〜ながら", "hint": "一边做A一边做B", "min_week": 4},
-    {"pattern": "〜ほうがいい", "hint": "最好……（建议）", "min_week": 4},
-    {"pattern": "〜つもり", "hint": "打算……（计划）", "min_week": 4},
-    {"pattern": "〜のに", "hint": "明明……却……（转折）", "min_week": 4},
-    {"pattern": "〜なければならない", "hint": "必须……（义务）", "min_week": 4},
+    {"pattern": "〜たことがある", "hint": "曾经有过……经历", "min_week": 4},
+    {"pattern": "〜ないでください", "hint": "请不要做某事", "min_week": 4},
     {"pattern": "〜まえに/あとで", "hint": "在……之前/之后", "min_week": 4},
     {"pattern": "〜とき", "hint": "……的时候", "min_week": 4},
-    {"pattern": "〜ようになる", "hint": "变得能够/开始……", "min_week": 4},
-    {"pattern": "〜ことにする", "hint": "决定……", "min_week": 4},
-    {"pattern": "〜やすい/にくい", "hint": "容易/难以……", "min_week": 4},
-    {"pattern": "〜すぎる", "hint": "太……/过度……", "min_week": 4},
-    {"pattern": "〜かもしれない", "hint": "也许/可能……", "min_week": 4},
-    {"pattern": "〜そうだ", "hint": "看上去……/听说……", "min_week": 4},
-    {"pattern": "〜ために", "hint": "为了……（目的）", "min_week": 4},
-    {"pattern": "〜はずだ", "hint": "应该/按理说……", "min_week": 4},
-    {"pattern": "可能形（〜られる/〜える）", "hint": "可能态变形（能做/会做……）", "min_week": 4},
-    # N4 targets
+    {"pattern": "〜ながら", "hint": "一边做A一边做B", "min_week": 4},
+    # N4 targets (including former N5-leaked N4 patterns)
+    {"pattern": "〜てみる", "hint": "试着做某事", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜ておく", "hint": "提前做好准备", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜てしまう", "hint": "不小心/完全……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜ほうがいい", "hint": "最好……（建议）", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜つもり", "hint": "打算……（计划）", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜のに", "hint": "明明……却……（转折）", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜なければならない", "hint": "必须……（义务）", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜ようになる", "hint": "变得能够/开始……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜ことにする", "hint": "决定……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜やすい/にくい", "hint": "容易/难以……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜すぎる", "hint": "太……/过度……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜かもしれない", "hint": "也许/可能……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜そうだ", "hint": "看上去……/听说……", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜ために", "hint": "为了……（目的）", "min_week": 4, "tier": "N4"},
+    {"pattern": "〜はずだ", "hint": "应该/按理说……", "min_week": 4, "tier": "N4"},
+    {"pattern": "可能形（〜られる/〜える）", "hint": "可能态变形（能做/会做……）", "min_week": 4, "tier": "N4"},
     {"pattern": "〜てあげる/もらう/くれる", "hint": "授受动词（帮别人/请人帮/别人帮我）", "min_week": 4, "tier": "N4"},
     {"pattern": "〜ば（条件）", "hint": "假定条件（只要……就……）", "min_week": 4, "tier": "N4"},
     {"pattern": "〜たら（条件）", "hint": "假定或时间条件（如果……的话）", "min_week": 4, "tier": "N4"},
@@ -546,6 +555,37 @@ def _select_jp_grammar_matrix(
         eligible = [t for t in _JP_GRAMMAR_TARGETS if t.get("tier") == "N4"] + [
             t for t in _JP_GRAMMAR_TARGETS if t.get("tier", "N5") == "N5" and int(t.get("min_week", 1)) >= 3
         ]
+    elif week >= 2:
+        n5_all = [t for t in _JP_GRAMMAR_TARGETS if t.get("tier", "N5") == "N5"]
+        cur_pool = [t for t in n5_all if int(t.get("min_week", 1)) == week]
+        prev_pool = [t for t in n5_all if int(t.get("min_week", 1)) == week - 1]
+        try:
+            ordinal = date.fromisoformat(str(run_date).strip()[:10]).toordinal()
+        except (TypeError, ValueError):
+            ordinal = _pick_index(f"{run_date}-jp-grammar-{stage['stage_key']}", max(1, len(cur_pool)))
+        cur_take = min(7 if week == 2 else 6, len(cur_pool))
+        c_n = len(cur_pool)
+        c_start = (ordinal * 7) % c_n
+        c_stride = next((s for s in (5, 3, 7, 11, 13) if math.gcd(s, c_n) == 1), 1)
+        picked = [cur_pool[(c_start + i * c_stride) % c_n] for i in range(cur_take)]
+        seen_pats = {t["pattern"] for t in picked}
+        need_prev = 8 - len(picked)
+        if need_prev > 0 and prev_pool:
+            p_n = len(prev_pool)
+            p_start = (ordinal * 5) % p_n
+            p_stride = next((s for s in (3, 7, 5, 11, 13) if math.gcd(s, p_n) == 1), 1)
+            for i in range(p_n):
+                if len(picked) >= 8:
+                    break
+                cand = prev_pool[(p_start + i * p_stride) % p_n]
+                if cand["pattern"] not in seen_pats:
+                    picked.append(cand)
+                    seen_pats.add(cand["pattern"])
+        return {
+            "jp_translation": picked[0:2],
+            "jp_builder": picked[2:5],
+            "jp_particle_cloze": picked[5:8],
+        }
     else:
         eligible = [t for t in _JP_GRAMMAR_TARGETS if t.get("tier", "N5") == "N5" and int(t.get("min_week", 1)) <= week]
     n = len(eligible)
@@ -1006,6 +1046,42 @@ def _pick_deduped_jp_translations(
         for _, item in _JP_TRANSLATION_POOL
         if int(item.get("min_week", 1) or 1) <= week
     ] or [item for _, item in _JP_TRANSLATION_POOL]
+    if stage["tier"] == "N5" and week >= 2:
+        cur_week_pool = [
+            item
+            for _, item in _JP_TRANSLATION_POOL
+            if int(item.get("min_week", 1) or 1) == week
+        ]
+        if len(cur_week_pool) >= count:
+            refs = list(history)
+            for ex in existing_items or ():
+                if isinstance(ex, dict):
+                    cn, jp, cas = _jp_section_text_triple("jp_translation", ex)
+                    refs.append({"cn_prompt": cn, "polite_jp": jp, "casual_jp": cas})
+            cur_picked = _select_deduped_jp_pool_items(
+                cur_week_pool,
+                count,
+                f"{run_date}-jp-trans-w{week}",
+                refs,
+                lambda item: _jp_section_text_triple("jp_translation", item),
+            )
+            # If history exhausted cur_week_pool and yielded near-dups, fall back to full min_week <= week pool.
+            cur_ok = all(
+                not any(
+                    _is_jp_near_duplicate(
+                        str(it.get("cn_prompt", "")),
+                        str(it.get("polite_jp", "")),
+                        r["cn_prompt"],
+                        r["polite_jp"],
+                        cand_casual=str(it.get("casual_jp", "")),
+                        other_casual=r["casual_jp"],
+                    )
+                    for r in refs
+                )
+                for it in cur_picked
+            )
+            if len(cur_picked) >= count and cur_ok:
+                return cur_picked
     week_pool = (
         list(_JP_N4_TRANSLATION_FALLBACK) + n5_week_pool
         if stage["tier"] in ("N4", "N3")
@@ -1687,8 +1763,8 @@ def _build_jp_repair_prompt(
     grammar_matrix: dict[str, list[dict[str, str]]],
     cooldown_words: Sequence[str] = (),
 ) -> str:
-    week = min(4, max(1, int(japanese_week or 1)))
-    plan = JAPANESE_WEEK_CURRICULUM[week]
+    stage = resolve_jp_stage(japanese_level, japanese_week)
+    week = int(stage["week"])
     daily_theme = _select_jp_daily_theme(run_date)
     requested_parts: list[str] = []
     if missing_counts.get("jp_translation", 0) > 0:
@@ -1735,9 +1811,9 @@ def _build_jp_repair_prompt(
         else ""
     )
     return (
-        f"You are repairing ONLY missing/duplicate Japanese drill slots for {run_date} ({japanese_level}, {plan['label']}).\n"
+        f"You are repairing ONLY missing/duplicate Japanese drill slots for {run_date} ({japanese_level}, {stage['label']}).\n"
         f"Active Scene: {daily_theme['label']} ({daily_theme['focus']})\n"
-        f"Grammar Scope: {plan['prompt_rule']} Avoid N3/N2. Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週) — NEVER Simplified Chinese characters in Japanese fields.\n"
+        f"Grammar Scope: {stage['prompt_rule']} STRICTLY obey this active-stage grammar ceiling (never use higher-week or N4+ grammar when in N5 Week 1-4). Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週) — NEVER Simplified Chinese characters in Japanese fields.\n"
         f"{cooldown_line}"
         f"{blocked_line}"
         "ALL returned sentences MUST be completely different from each other AND from these avoided sentences:\n"
@@ -2455,7 +2531,7 @@ def _build_japanese_prompt(
     listening_item_spec = (
         (
             "1. jp_quick_response: array of 3 authentic JLPT 即時応答 (blind-audio quick-response) items "
-            "[{speaker_gender ('female'|'male'), prompt_jp (1 short everyday spoken line, natural Japanese, strictly within Grammar Scope Constraint), "
+            "[{speaker_gender ('female'|'male'), prompt_jp (1 short everyday spoken line, natural Japanese, strictly within Grammar Scope Constraint — never use higher-week or N4+ grammar/keigo), "
             "prompt_kana, prompt_cn, options (EXACTLY 3 short natural spoken Japanese replies; ONLY answer_index is pragmatically appropriate), "
             "options_kana (3 matching hiragana readings), answer_index (0-2), explanation_cn (quote the actual Japanese phrases directly — NEVER use positional labels like '第一项/第二项/第三项' or '选项1/2/3' because options are shuffled)}].\n"
             "   - DIVERSITY RULE FOR jp_quick_response: The 3 items MUST cover 3 distinct everyday situations and distinct prompt openings (DO NOT repeat 'すみません、この〜' or repeat template distractors like 'いいえ、Xではありません' across multiple items).\n"
@@ -2463,7 +2539,7 @@ def _build_japanese_prompt(
         )
         if listening_mode == "quick_response"
         else (
-            "1. jp_dialogue: object {title, scene_cn, level, lines: array of 4 lines [{speaker (use '女の人' / '男の人' or 'A' (female, Nanami) / 'B' (male, Keita) alternating two distinct-gender speakers for TTS), jp_plain, segments: [{text, ruby}] (put hiragana ruby ONLY on kanji segments and empty string for kana/punctuation; concatenating all segments[i].text MUST equal jp_plain character-for-character — write all loanwords in katakana like ペン/パソコン, NEVER ASCII romaji or Simplified Chinese typos), cn, note_cn}], questions: array of 2 MCQs [{question, options (4 Japanese choices), answer_index (0-3), explanation_cn}], particles: array of 3 [{particle, role_cn, example}]}.\n"
+            "1. jp_dialogue: object {title, scene_cn, level, lines: array of 4 lines [{speaker (use '女の人' / '男の人' or 'A' (female, Nanami) / 'B' (male, Keita) alternating two distinct-gender speakers for TTS), jp_plain (strictly within Grammar Scope Constraint — never use higher-week or N4+ grammar/keigo), segments: [{text, ruby}] (put hiragana ruby ONLY on kanji segments and empty string for kana/punctuation; concatenating all segments[i].text MUST equal jp_plain character-for-character — write all loanwords in katakana like ペン/パソコン, NEVER ASCII romaji or Simplified Chinese typos), cn, note_cn}], questions: array of 2 MCQs [{question, options (4 Japanese choices), answer_index (0-3), explanation_cn}], particles: array of 3 [{particle, role_cn, example}]}.\n"
             "   - BLIND-LISTENING SPEAKER RULE: Do NOT use character names (such as 李さん, 佐藤さん, 田中さん, Aさん, Bさん) in questions or options unless a speaker explicitly states that name aloud in jp_plain; otherwise ALWAYS use 男の人 / 女の人 (or spoken situational roles such as 店員 / お客さん).\n"
             "   - NATURAL JAPANESE PHRASING RULE: Write natural everyday conversational Japanese rather than stiff textbook translations — for ongoing shop sales or store availability, use 「パンを売っています」「パンが買えます」 instead of unnatural 「パンを売ります」.\n"
         )
@@ -2550,11 +2626,11 @@ def _build_japanese_vr_prompt(
         f"Grammar/Vocab Scope: {stage['prompt_rule']}\n"
         "Use standard Japanese Shinjitai kanji (美術館, 展示, 展覧, 図書館, 電車, 毎週, 決定) in ALL Japanese fields — NEVER Simplified Chinese characters.\n"
         "Return a single JSON object with EXACTLY two top-level keys: jp_vocab and jp_reading.\n"
-        "1. jp_vocab: array of 4 items:\n"
+        "1. jp_vocab: array of 4 items (STRICTLY obey Grammar/Vocab Scope — when in N5 Week 1-2, use ONLY basic everyday N5 kanji/vocab; never N4/N3 kanji such as 展覧会/手続き/準備/経験, and forbid verb て形/ない形/た形 or N4+ grammar in Week 2 sentences):\n"
         "   - Items 0 and 1 MUST have kind='kanji_reading': {kind, sentence_jp (NO <ruby> tags!), target_word (verbatim kanji word inside sentence_jp), options (4 pure hiragana strings testing authentic JLPT traps: long/short vowel, dakuten, or on/kun reading), answer_index (0-3), explanation_cn}.\n"
         "   - Items 2 and 3 MUST have kind='context_vocab': {kind, sentence_jp (containing exact '（　）' blank), options (4 distinct Japanese words), answer_index (0-3), explanation_cn}.\n"
         + (f"   - AVOID repeating these recent vocab targets: {vocab_avoid}\n" if vocab_avoid else "")
-        + f"2. jp_reading: object matching task_type='{reading_mode}':\n"
+        + f"2. jp_reading: object matching task_type='{reading_mode}' (STRICTLY obey Grammar/Vocab Scope — when in N5 Week 1-2, use ONLY basic everyday N5 kanji/vocab; forbid verb て形/ない形/た形 or N4+ grammar in Week 2 passages/questions):\n"
         f"   - STRICT LENGTH CAP: body_jp MUST be {lo}–{hi} Japanese characters (keep daily reading compact!).\n"
         "   - Fields: {task_type, title, scene_cn, body_jp, segments: [{text, ruby}] (put hiragana ruby ONLY on kanji segments and '' on kana/punctuation; concatenating segments[i].text MUST equal body_jp character-for-character), "
         f"{info_rule}, translation_cn, questions: array of EXACTLY 2 MCQs [{{question (Japanese), options (4 distinct Japanese choices), answer_index (0-3), evidence_quote (verbatim Japanese quote from body_jp/info_rows), explanation_cn (concise Chinese)}}]}}.\n"

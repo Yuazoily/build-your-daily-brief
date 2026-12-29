@@ -14,6 +14,8 @@ from .audio_gen import _atomic_write_bytes
 from .fallback_banks import JP_ADJ_BANK, JP_VERB_BANK, resolve_jp_stage
 from .learning import learning_history_items
 from .render import (
+    APP_SCRIPT_MODULES,
+    APP_STYLE_FILES,
     CATEGORY_LABELS,
     CATEGORY_ORDER,
     DAILY_TASKS,
@@ -48,15 +50,17 @@ from .render import (
     _word_completion_html,
     jp_phonetics_target_slots,
     load_app_script,
+    load_app_style,
     sanitize_url,
 )
 
 
 _WEB_ASSETS_DIR = Path(__file__).resolve().parent / "web_assets"
+_WEB_STYLES_DIR = _WEB_ASSETS_DIR / "styles"
 _WEB_MODULES_DIR = _WEB_ASSETS_DIR / "modules"
 _SYNC_MERGE_PATH = Path(__file__).resolve().parent.parent / "functions" / "_lib" / "sync_merge.js"
-STYLE_CSS = (_WEB_ASSETS_DIR / "style.css").read_text(encoding="utf-8")
-SCRIPT_JS = load_app_script(_WEB_MODULES_DIR)
+STYLE_CSS = load_app_style(_WEB_STYLES_DIR, style_order=APP_STYLE_FILES)
+SCRIPT_JS = load_app_script(_WEB_MODULES_DIR, module_order=APP_SCRIPT_MODULES)
 _JP_VERB_BANK_JSON = json.dumps(list(JP_VERB_BANK), ensure_ascii=False).replace("</", "<\\/")
 _JP_ADJ_BANK_JSON = json.dumps(list(JP_ADJ_BANK), ensure_ascii=False).replace("</", "<\\/")
 
@@ -87,7 +91,9 @@ def _build_sync_merge_iife(source: str) -> str:
         "escapeAnkiTsvField: escapeAnkiTsvField, "
         "buildAnkiTsv: buildAnkiTsv, "
         "resolveCardType: resolveCardType, "
-        "resolveCardSubKind: resolveCardSubKind "
+        "resolveCardSubKind: resolveCardSubKind, "
+        "cleanMcqReference: cleanMcqReference, "
+        "recoverLegacyJpVocabOptions: recoverLegacyJpVocabOptions "
         "};\n"
         '})(typeof window !== "undefined" ? window : globalThis);'
     )
@@ -242,7 +248,7 @@ def _page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f7f8f9" id="meta-theme-color">
+  <meta name="theme-color" content="#ffffff" id="meta-theme-color">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -408,8 +414,8 @@ def write_local_site(
                 "start_url": f"{base}?source=pwa",
                 "scope": base,
                 "display": "standalone",
-                "background_color": "#f7f8f9",
-                "theme_color": "#18181b",
+                "background_color": "#ffffff",
+                "theme_color": "#ffffff",
                 "icons": [
                     {
                         "src": "icon.svg" if is_relative_base else f"{base}icon.svg",
@@ -464,6 +470,24 @@ def write_local_site(
     _atomic_write(
         output_dir / "robots.txt",
         "User-agent: *\nAllow: /\n" if demo_mode else "User-agent: *\nDisallow: /\n",
+    )
+    _atomic_write(
+        output_dir / "404.html",
+        "<!doctype html>\n"
+        '<html lang="zh-CN">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        '  <meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        '  <meta name="robots" content="noindex,nofollow">\n'
+        "  <title>404 · Daily Brief</title>\n"
+        "  <style>body{margin:0;padding:48px 20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#ffffff;color:#18181b;text-align:center}a{color:#27406b;text-decoration:none;font-weight:600}</style>\n"
+        "</head>\n"
+        "<body>\n"
+        "  <h1>404</h1>\n"
+        "  <p>请求的资源不存在或已更新。</p>\n"
+        '  <p><a href="/">返回首页 →</a></p>\n'
+        "</body>\n"
+        "</html>\n",
     )
     if text:
         _atomic_write(output_dir / "latest.txt", text)

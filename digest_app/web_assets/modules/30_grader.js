@@ -654,11 +654,21 @@
           recordJpMetricsPatch({ [secKey]: { done: doneN, correct: okN, total: allCards.length } });
         }
         if (quizId === "jp_voca" && chosen !== correctIdx && typeof upsertStudyHistory === "function") {
+          const extractOptText = (btn) => {
+            if (!btn) return "";
+            const spanEl = btn.querySelector?.("span:not(.opt-letter)") || btn.querySelectorAll?.("span")?.[1];
+            const txt = spanEl ? spanEl.textContent : btn.textContent;
+            return String(txt || "").trim().replace(/^[A-D]\s+/, "").trim();
+          };
           const stemEl = card.querySelector(".quiz-q");
           const correctBtn = card.querySelector(`.quiz-option[data-opt-index="${correctIdx}"]`);
+          const allOptBtns = Array.from(card.querySelectorAll(".quiz-option"));
+          const options = allOptBtns.map(extractOptText).filter(Boolean);
           const expEl = card.querySelector(".quiz-feedback .muted-note");
           const stemText = (stemEl?.textContent || "").trim();
-          const refText = (correctBtn?.textContent || "").replace(/^[A-D]\s+/, "").trim();
+          const refText = extractOptText(correctBtn);
+          const vocabKind = String(card.dataset.vocabKind || "context_vocab").trim();
+          const targetWord = String(card.querySelector(".jp-target-kanji")?.textContent || "").trim();
           upsertStudyHistory({
             id: `jp_vocab_${RUN_DATE}_${qIdx}`,
             kind: "jp",
@@ -668,6 +678,13 @@
             prompt: stemText,
             reference: refText,
             hint_note: (expEl?.textContent || "").trim(),
+            card_payload: {
+              type: "mcq",
+              options,
+              answer_index: correctIdx,
+              vocab_kind: vocabKind,
+              target_word: targetWord,
+            },
             japanese_week: JAPANESE_WEEK,
             japanese_level: JAPANESE_LEVEL,
             completed_date: RUN_DATE,

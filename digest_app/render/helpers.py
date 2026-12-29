@@ -124,21 +124,28 @@ def _atomic_write(path: Path, content: str) -> None:
 
 
 PWA_ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
-  <rect width="180" height="180" rx="38" fill="#185c52"/>
-  <rect x="20" y="20" width="140" height="140" rx="26" fill="none" stroke="#e7b963" stroke-width="5" opacity="0.85"/>
-  <text x="90" y="106" text-anchor="middle" font-family="Georgia,serif" font-size="64" font-weight="700" fill="#f5f1e8">DB</text>
-  <rect x="52" y="124" width="76" height="6" rx="3" fill="#e7b963"/>
+  <defs>
+    <radialGradient id="dbGlow" cx="50%" cy="50%" r="68%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="48%" stop-color="#eef4ff"/>
+      <stop offset="100%" stop-color="#c2d9ff"/>
+    </radialGradient>
+  </defs>
+  <rect width="180" height="180" rx="38" fill="url(#dbGlow)" stroke="#a3c2f6" stroke-width="4"/>
+  <text x="90" y="106" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,sans-serif" font-size="64" font-weight="700" letter-spacing="-3" fill="#27406b">DB</text>
+  <rect x="52" y="124" width="76" height="7" rx="3.5" fill="#f8cedc"/>
 </svg>
 """
 
 
 @lru_cache(maxsize=2)
 def _make_pwa_icon_png(size: int = 180) -> bytes:
-    """Generate an editorial forest-and-gold PNG icon using stdlib zlib/struct."""
+    """Generate a white, crystal ice-blue, and light sakura PNG icon using stdlib zlib/struct."""
     width = height = size
-    bg = (0x18, 0x5C, 0x52, 255)
-    cream = (0xF5, 0xF1, 0xE8, 255)
-    gold = (0xE7, 0xB9, 0x63, 255)
+    bg = (0xFF, 0xFF, 0xFF, 255)
+    white = (0x27, 0x40, 0x6B, 255)
+    sakura = (0xF8, 0xCE, 0xDC, 255)
+    frame = (0xA3, 0xC2, 0xF6, 255)
     margin = max(12, size // 10)
     border = max(4, size // 36)
     center = size // 2
@@ -160,16 +167,16 @@ def _make_pwa_icon_png(size: int = 180) -> bytes:
             in_frame_x = margin <= x < width - margin
             on_frame_x = in_frame_x and (x < margin + border or x >= width - margin - border)
             if (on_frame_y and in_frame_x) or (on_frame_x and in_frame_y):
-                px = gold
+                px = frame
             elif in_bar_y and x_l0 <= x < x_r1:
-                px = gold
+                px = sakura
             elif in_mark_y:
                 # Minimal crisp geometric book/ribbon emblem
                 if x_l0 <= x < x_l1 or x_r0 <= x < x_r1:
                     if abs(x - center) >= gap:
-                        px = cream
+                        px = white
                 elif x_l1 <= x < x_r0 and y >= mid_y:
-                    px = gold
+                    px = sakura
             row.extend(px)
         rows.append(bytes(row))
 
@@ -469,10 +476,42 @@ def _format_mmss(seconds: float) -> str:
     return f"{sec // 60:02d}:{sec % 60:02d}"
 
 
-def load_app_script(modules_dir: Path | None = None) -> str:
+APP_SCRIPT_MODULES: tuple[str, ...] = (
+    "00_boot_nav.js",
+    "10_cloud_sync.js",
+    "20_today.js",
+    "25_review.js",
+    "30_grader.js",
+    "40_english.js",
+    "50_japanese.js",
+    "60_news_init.js",
+)
+
+APP_STYLE_FILES: tuple[str, ...] = (
+    "00_tokens_base.css",
+    "10_shell_layout.css",
+    "20_today_review.css",
+    "30_study_english.css",
+    "40_japanese_news.css",
+)
+
+
+def _ordered_asset_files(base: Path, preferred: tuple[str, ...], pattern: str) -> list[Path]:
+    if not base.is_dir():
+        return []
+    found = {p.name: p for p in sorted(base.glob(pattern)) if p.is_file()}
+    ordered = [found.pop(name) for name in preferred if name in found]
+    ordered.extend(found[name] for name in sorted(found))
+    return ordered
+
+
+def load_app_script(
+    modules_dir: Path | None = None,
+    module_order: tuple[str, ...] = APP_SCRIPT_MODULES,
+) -> str:
     web_assets = Path(__file__).resolve().parent.parent / "web_assets"
     base = modules_dir or (web_assets / "modules")
-    module_files = sorted(base.glob("*.js")) if base.is_dir() else []
+    module_files = _ordered_asset_files(base, module_order, "*.js")
     if not module_files:
         legacy = web_assets / "app.js"
         if legacy.is_file():
@@ -482,3 +521,20 @@ def load_app_script(modules_dir: Path | None = None) -> str:
         )
     body = "\n".join(p.read_text(encoding="utf-8") for p in module_files)
     return f'(() => {{\n"use strict";\n{body}\n}})();\n'
+
+
+def load_app_style(
+    styles_dir: Path | None = None,
+    style_order: tuple[str, ...] = APP_STYLE_FILES,
+) -> str:
+    web_assets = Path(__file__).resolve().parent.parent / "web_assets"
+    base = styles_dir or (web_assets / "styles")
+    style_files = _ordered_asset_files(base, style_order, "*.css")
+    if not style_files:
+        legacy = web_assets / "style.css"
+        if legacy.is_file():
+            return legacy.read_text(encoding="utf-8")
+        raise FileNotFoundError(
+            f"No frontend CSS modules found in {base} and legacy fallback {legacy} does not exist."
+        )
+    return "".join(p.read_text(encoding="utf-8") for p in style_files)

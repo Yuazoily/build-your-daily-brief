@@ -657,6 +657,10 @@ class SiteRenderingTests(unittest.TestCase):
         self.assertNotIn('id="review-dedupe-banner"', review_html)
         self.assertNotIn('id="check-review-duplicates"', review_html)
         self.assertIn("导出 / 导入学习备份与 Anki 卡片", review_html)
+        schema_sql = (Path(__file__).resolve().parents[1] / "schema.sql").read_text(encoding="utf-8")
+        sync_js = (Path(__file__).resolve().parents[1] / "functions" / "api" / "sync.js").read_text(encoding="utf-8")
+        self.assertIn("card_payload TEXT", schema_sql)
+        self.assertIn("card_payload TEXT", sync_js)
         self.assertIn("近 14 天做题数据汇总", html)
         self.assertNotIn("每 14 天自动清理", review_html)
         self.assertNotIn("免 Azure", html)
@@ -893,6 +897,9 @@ class SiteRenderingTests(unittest.TestCase):
             self.assertIn("/assets/*\n  Cache-Control: public, max-age=31536000, immutable", headers_txt)
             robots_txt = (proj / "site" / "robots.txt").read_text(encoding="utf-8")
             self.assertIn("Disallow: /", robots_txt)
+            not_found_html = proj / "site" / "404.html"
+            self.assertTrue(not_found_html.is_file(), "404.html must exist to disable Cloudflare Pages SPA fallback")
+            self.assertIn("<h1>404</h1>", not_found_html.read_text(encoding="utf-8"))
 
         # 5) GitHub Actions workflow hardening
         wf = yaml.safe_load((PROJECT_DIR / ".github" / "workflows" / "daily-refresh.yml").read_text(encoding="utf-8"))
@@ -929,17 +936,105 @@ class SiteRenderingTests(unittest.TestCase):
             robots = (proj / "demo_site" / "robots.txt").read_text(encoding="utf-8")
             self.assertIn("Allow: /", robots)
 
-    def test_load_app_script_concatenates_iife_and_raises_when_missing(self) -> None:
-        from digest_app.local_site import load_app_script
+    def test_load_app_script_and_style_concatenate_and_raise_when_missing(self) -> None:
+        from digest_app.local_site import APP_SCRIPT_MODULES, APP_STYLE_FILES, load_app_script, load_app_style
 
+        self.assertIn("20_today.js", APP_SCRIPT_MODULES)
+        self.assertIn("25_review.js", APP_SCRIPT_MODULES)
+        self.assertNotIn("20_today_review.js", APP_SCRIPT_MODULES)
+        self.assertLess(APP_SCRIPT_MODULES.index("20_today.js"), APP_SCRIPT_MODULES.index("25_review.js"))
         bundle = load_app_script()
         self.assertTrue(bundle.startswith('(() => {\n"use strict";\n'))
         self.assertTrue(bundle.endswith("\n})();\n"))
+        css_bundle = load_app_style()
+        self.assertIn(":root", css_bundle)
+        self.assertIn("#panel-japanese", css_bundle)
+        self.assertEqual(len(APP_STYLE_FILES), 5)
         with tempfile.TemporaryDirectory() as td:
             empty_dir = Path(td) / "no_modules"
             empty_dir.mkdir()
             with self.assertRaises(FileNotFoundError):
                 load_app_script(empty_dir)
+            with self.assertRaises(FileNotFoundError):
+                load_app_style(empty_dir)
+
+    def test_palette_tokens_and_no_hardcoded_residues(self) -> None:
+        import re
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td)
+            write_local_site(
+                proj, "site", "2026-12-28", [], None, None,
+                study_pack=fallback_study_pack("2026-12-28"),
+            )
+            html = (proj / "site" / "index.html").read_text(encoding="utf-8")
+            manifest = json.loads((proj / "site" / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest.get("theme_color"), "#ffffff")
+            self.assertIn('<meta name="theme-color" content="#ffffff"', html)
+
+            svg = (proj / "site" / "icon.svg").read_text(encoding="utf-8").lower()
+            self.assertIn("#c2d9ff", svg)
+            self.assertIn("#f8cedc", svg)
+            for legacy in ("#3d63d2", "#185c52", "#e7b963", "#f5f1e8"):
+                self.assertNotIn(legacy, svg)
+
+        from digest_app.local_site import load_app_style
+        css = load_app_style()
+        # Strip :root { ... } and [data-theme="dark"] { ... } token blocks before scanning for hex colors.
+        stripped = re.sub(r":root\s*\{[^}]*\}", "", css, flags=re.S)
+        stripped = re.sub(r'\[data-theme="dark"\]\s*\{[^}]*\}', "", stripped, flags=re.S)
+        hex_literals = re.findall(r"#[0-9a-fA-F]{3,8}\b", stripped)
+        self.assertEqual(hex_literals, [], f"Unexpected hardcoded hex colors outside token blocks: {hex_literals}")
+
+        css_lower = css.lower()
+        for legacy in ("#3d63d2", "#c44672", "#b42318", "#15803d", "#1f222e", "#f5f2f4", "#e6dfe3", "#d97706", "#b45309"):
+            self.assertNotIn(legacy, css_lower)
+
+        dashed_borders = re.findall(r"border[^;]*dashed", css, flags=re.I)
+        self.assertEqual(dashed_borders, [], f"Unexpected dashed borders remaining: {dashed_borders}")
+
+        en_scope = re.search(r"#panel-english\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(en_scope)
+        assert en_scope is not None
+        self.assertIn("--btn-primary-bg: var(--en-btn-bg);", en_scope.group(1))
+
+        jp_scope = re.search(r"#panel-japanese\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(jp_scope)
+        assert jp_scope is not None
+        self.assertIn("--accent: var(--jp);", jp_scope.group(1))
+        self.assertIn("--btn-primary-bg: var(--jp-btn-bg);", jp_scope.group(1))
+        self.assertIn("--btn-primary-border: var(--jp-btn-border);", jp_scope.group(1))
+        self.assertIn("--btn-primary-shadow: var(--jp-btn-shadow);", jp_scope.group(1))
+
+        # No corner dots on stepper pills
+        stepper_dots = re.findall(r"\.q-stepper-pill[^\n{]*::after", css)
+        self.assertEqual(stepper_dots, [], f"Unexpected stepper pill ::after dots: {stepper_dots}")
+
+        # No pink/red box on wrong sentence-builder slots and no blue border on placed chips
+        wrong_slots = re.search(r"\.builder-slots\.is-wrong\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(wrong_slots)
+        assert wrong_slots is not None
+        self.assertNotIn("--err-bg", wrong_slots.group(1))
+        self.assertNotIn("--err-border", wrong_slots.group(1))
+
+        in_slot_chip = re.search(r"\.en-builder-card\s+\.builder-chip\.in-slot\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(in_slot_chip)
+        assert in_slot_chip is not None
+        self.assertNotIn("--en-border", in_slot_chip.group(1))
+
+        atomic_jp = re.search(r"\.atomic-badge\.is-jp\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(atomic_jp)
+        assert atomic_jp is not None
+        self.assertIn("var(--jp-soft)", atomic_jp.group(1))
+        self.assertIn("var(--jp-ink)", atomic_jp.group(1))
+        self.assertNotIn("--ok-bg", atomic_jp.group(1))
+
+        nav_badge = re.search(r"\.nav-badge\s*\{([^}]*)\}", css, flags=re.S)
+        self.assertIsNotNone(nav_badge)
+        assert nav_badge is not None
+        self.assertIn("background: var(--surface-2);", nav_badge.group(1))
+        self.assertIn("color: var(--muted);", nav_badge.group(1))
+        self.assertNotIn("--positive", nav_badge.group(1))
 
 
 if __name__ == "__main__":

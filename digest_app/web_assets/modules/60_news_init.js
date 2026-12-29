@@ -355,7 +355,9 @@
     renderToeflProfileCard();
     renderTaskSubProgress();
     activate(location.hash.slice(1) || "today");
-    if (DEMO_MODE) {
+    if (NO_SYNC_SANDBOX) {
+      setSyncPill("沙盒测试（不入云）", "当前处于 ?nosync=1 沙盒测试模式，做题不写入云端也不计入能力画像");
+    } else if (DEMO_MODE) {
       setSyncPill("交互演示模式（本地保存）", "纯静态交互演示版；部署至 Cloudflare 后支持多端 D1 云同步");
     } else {
       hydrateFromCloud(true);

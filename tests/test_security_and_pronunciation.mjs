@@ -13,6 +13,7 @@ import {
   normalizeAzurePronunciationResponse,
   alignScriptedWords,
   scoreToToeflBand6,
+  scoreJpShadowingText,
   bytesToBase64,
 } from "../functions/api/pronunciation.js";
 import {
@@ -1335,6 +1336,162 @@ test("grade.js enforces same-skeleton retest, rejects coffee/library clichés, a
     assert.ok(capturedPrompts[0].includes("严禁混入中国简体汉字"));
     assert.ok(!capturedPrompts[0].includes("如学校、书、咖啡、老师、图书馆"));
     assert.ok(capturedPrompts[1].includes("与原句结构无关的敷衍模板句"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("pronunciation.js jp_shadowing mode: Gemini native audio diagnosis, security checks, and graceful fallback", async () => {
+  // Deterministic Japanese text similarity helper
+  const exact = scoreJpShadowingText("図書館で勉強します。", "図書館で勉強します");
+  assert.equal(exact.accuracy, 100);
+  const partial = scoreJpShadowingText("きってをください", "きてください");
+  assert.ok(partial.accuracy > 50 && partial.accuracy < 100);
+
+  // 1) Missing keys -> 503
+  const f503 = new FormData();
+  f503.append("audio", new Blob([makeMinimalWav(64)], { type: "audio/wav" }), "jp.wav");
+  f503.append("mode", "jp_shadowing");
+  f503.append("reference_text", "切手をください。");
+  const r503 = await pronunciationPost({
+    env: {},
+    request: new Request("https://demo.example/api/pronunciation", { method: "POST", body: f503 }),
+  });
+  assert.equal(r503.status, 503);
+
+  // 2) Missing reference_text -> 400
+  const f400 = new FormData();
+  f400.append("audio", new Blob([makeMinimalWav(64)], { type: "audio/wav" }), "jp.wav");
+  f400.append("mode", "jp_shadowing");
+  const r400 = await pronunciationPost({
+    env: { GEMINI_API_KEY: "gem-test-key" },
+    request: new Request("https://demo.example/api/pronunciation", { method: "POST", body: f400 }),
+  });
+  assert.equal(r400.status, 400);
+  assert.equal((await r400.json()).error, "missing_reference");
+
+  // 3) Over 2 MB audio -> 413
+  const bigWav = makeMinimalWav(2 * 1024 * 1024 + 64);
+  const f413 = new FormData();
+  f413.append("audio", new Blob([bigWav], { type: "audio/wav" }), "big.wav");
+  f413.append("mode", "jp_shadowing");
+  f413.append("reference_text", "おはようございます。");
+  const r413 = await pronunciationPost({
+    env: { GEMINI_API_KEY: "gem-test-key" },
+    request: new Request("https://demo.example/api/pronunciation", { method: "POST", body: f413 }),
+  });
+  assert.equal(r413.status, 413);
+  assert.equal((await r413.json()).error, "audio_too_large");
+
+  // 4) Tier 2 Gemini native audio takes priority and skips Azure en-US even when AZURE_SPEECH_KEY is set
+  const origFetch = globalThis.fetch;
+  try {
+    let seenUrl = "";
+    let seenPrompt = "";
+    globalThis.fetch = async (url, init) => {
+      seenUrl = String(url);
+      const parsedBody = JSON.parse(String(init.body));
+      seenPrompt = parsedBody.contents[0].parts[0].text;
+      assert.equal(parsedBody.contents[0].parts[1].inlineData.mimeType, "audio/wav");
+      return new Response(
+        JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  recognizedText: "きてをください",
+                  recognizedKana: "きてをください",
+                  scores: { accuracy: 74, fluency: 78, completeness: 90, pronunciation: 76 },
+                  delivery_tip_cn: "「切手（きって）」需要保留一拍促音停顿。",
+                  jp_phonetics_feedback: {
+                    long_vowel_cn: "表现稳定",
+                    sokuon_cn: "促音停顿偏短，听起来像「きて」。",
+                    dakuten_cn: "表现稳定",
+                    pitch_cn: "句尾略微上扬，陈述句可平稳收束。",
+                    clarity_cn: "整体吐字清晰。",
+                    issues: [
+                      {
+                        category: "促音",
+                        target: "きって",
+                        heard: "きて",
+                        tip_cn: "在「き」和「て」之间闭塞停顿约 1 拍。",
+                      },
+                    ],
+                  },
+                }),
+              }],
+            },
+          }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+    const fOk = new FormData();
+    fOk.append("audio", new Blob([makeMinimalWav(128)], { type: "audio/wav" }), "jp.wav");
+    fOk.append("mode", "jp_shadowing");
+    fOk.append("reference_text", "切手をください。");
+    fOk.append("reference_kana", "きってをください。");
+    const rOk = await pronunciationPost({
+      env: {
+        GEMINI_API_KEY: "gem-test-key",
+        AZURE_SPEECH_KEY: "az-unused-for-jp",
+        AZURE_SPEECH_REGION: "eastasia",
+      },
+      request: new Request("https://demo.example/api/pronunciation", { method: "POST", body: fOk }),
+    });
+    assert.equal(rOk.status, 200);
+    assert.ok(seenUrl.includes("generativelanguage.googleapis.com"));
+    assert.ok(!seenUrl.includes("microsoft.com"));
+    assert.ok(seenPrompt.includes("きってをください。"));
+    const bodyOk = await rOk.json();
+    assert.equal(bodyOk.ok, true);
+    assert.equal(bodyOk.mode, "jp_shadowing");
+    assert.equal(bodyOk.provider, "gemini_audio");
+    assert.equal(bodyOk.recognizedKana, "きてをください");
+    assert.equal(bodyOk.jp_phonetics_feedback.issues.length, 1);
+    assert.equal(bodyOk.jp_phonetics_feedback.issues[0].category, "促音");
+
+    // 5) Restricted colo HKG without transcript -> 422 graceful downgrade message
+    const hkgReq = new Request("https://demo.example/api/pronunciation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "jp_shadowing",
+        reference_text: "切手をください。",
+        audio: btoa(String.fromCharCode(...makeMinimalWav(64))),
+      }),
+    });
+    Object.defineProperty(hkgReq, "cf", { value: { colo: "HKG" } });
+    const rHkg = await pronunciationPost({
+      env: { GEMINI_API_KEY: "gem-test-key" },
+      request: hkgReq,
+    });
+    assert.equal(rHkg.status, 422);
+    const bHkg = await rHkg.json();
+    assert.equal(bHkg.error, "transcript_required");
+    assert.ok(bHkg.message.includes("纯本地录音回听"));
+
+    // 6) Restricted colo HKG WITH client_transcript -> 200 deterministic text-only fallback
+    const hkgTxReq = new Request("https://demo.example/api/pronunciation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "jp_shadowing",
+        reference_text: "図書館で勉強します。",
+        client_transcript: "図書館で勉強します",
+        transcript_only: true,
+      }),
+    });
+    Object.defineProperty(hkgTxReq, "cf", { value: { colo: "HKG" } });
+    const rHkgTx = await pronunciationPost({
+      env: { GEMINI_API_KEY: "gem-test-key" },
+      request: hkgTxReq,
+    });
+    assert.equal(rHkgTx.status, 200);
+    const bHkgTx = await rHkgTx.json();
+    assert.equal(bHkgTx.provider, "browser_asr_diff");
+    assert.equal(bHkgTx.scores.accuracy, 100);
+    assert.ok(bHkgTx.delivery_tip_cn.includes("未评原声长音/促音/浊音/语调细节"));
   } finally {
     globalThis.fetch = origFetch;
   }

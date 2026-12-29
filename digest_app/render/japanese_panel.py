@@ -68,6 +68,10 @@ def _japanese_cheat_drawer_html(week: int, stage: dict[str, Any] | None = None) 
               </tbody>
             </table>
           </div>
+          <div class="cheat-formula" style="margin-top:10px;">
+            <strong>形容词并列：</strong>
+            <span>い形去い+くて（広くて静か）／な形词干+で（賑やかで便利）｜ 好恶比较：〜が好き/上手/欲しい（对象用 が）、AはBより〜 / 〜のほうが〜 / 一番〜 ｜ 因果转折：〜から（因为）、〜ですが（但是）</span>
+          </div>
         </div>
       </div>
     </details>
@@ -490,6 +494,52 @@ def _jp_quick_response_html(qr_items: list[dict[str, Any]]) -> str:
     return "".join(cards)
 
 
+def _extract_jp_kana_from_segments(segments: Any, fallback: str = "") -> str:
+    if isinstance(segments, list) and segments:
+        parts: list[str] = []
+        for seg in segments:
+            if not isinstance(seg, dict):
+                continue
+            ruby = str(seg.get("ruby", "")).strip()
+            text = str(seg.get("text", "")).strip()
+            parts.append(ruby or text)
+        joined = "".join(parts).strip()
+        if joined:
+            return joined
+    return str(fallback or "").strip()
+
+
+def _jp_shadow_tray_html(
+    shadow_id: str,
+    ref_jp: str,
+    ref_kana: str = "",
+    audio_path: str = "",
+) -> str:
+    sid = escape(shadow_id, quote=True)
+    ref_attr = escape(ref_jp, quote=True)
+    kana_attr = escape(ref_kana, quote=True)
+    audio_attr = f' data-jp-shadow-audio-src="{escape(audio_path, quote=True)}"' if audio_path else ""
+    return (
+        f'<div class="jp-shadow-tray" data-jp-shadow-tray="{sid}" hidden>'
+        f'  <div class="jp-shadow-timer" data-jp-shadow-timer="{sid}" hidden>'
+        f'    <div class="en-repeat-timer-head">'
+        f'      <span>跟读录音中（建议 15–30 秒，30 秒自动停止）</span>'
+        f'      <strong data-jp-shadow-sec="{sid}">0.0s / 30.0s</strong>'
+        f'    </div>'
+        f'    <div class="en-repeat-timer-track">'
+        f'      <div class="en-repeat-timer-fill jp-shadow-timer-fill" data-jp-shadow-fill="{sid}" style="width:0%"></div>'
+        f'    </div>'
+        f'  </div>'
+        f'  <audio class="en-repeat-playback jp-shadow-playback" data-jp-shadow-playback="{sid}" controls preload="metadata" playsinline hidden></audio>'
+        f'  <div class="action-row jp-shadow-actions">'
+        f'    <button class="tts-btn jp-shadow-compare-btn" type="button" data-jp-shadow-compare="{sid}"{audio_attr} data-jp-shadow-ref="{ref_attr}" hidden>{_svg_icon("speaker", 14)}<span>对比原声</span></button>'
+        f'    <button class="tool-toggle pron-eval-btn jp-shadow-eval-btn" type="button" data-jp-shadow-eval="{sid}" data-jp-shadow-ref="{ref_attr}" data-jp-shadow-kana="{kana_attr}" hidden>AI 诊错</button>'
+        f'  </div>'
+        f'  <div class="pron-panel jp-shadow-result" data-jp-shadow-result="{sid}" hidden></div>'
+        f'</div>'
+    )
+
+
 def _japanese_panel_html(
     run_date: str,
     study_pack: dict[str, Any],
@@ -519,16 +569,22 @@ def _japanese_panel_html(
         )
         if audio_path:
             dlg_playlist.append({"src": audio_path, "line": line_idx})
+        shadow_id = f"dlg_{line_idx}"
+        line_kana = str(line.get("kana", "")).strip() or _extract_jp_kana_from_segments(line.get("segments"))
         lines_html.append(
             f"""
             <div class="jp-line{alt_cls}" data-dlg-line="{line_idx}">
               <div class="jp-line-main">
                 <span class="speaker-badge">{escape(speaker)}</span>
                 <div class="jp-text" lang="ja">{segs_html_str}</div>
-                <button class="tts-mini" type="button" data-dlg-line="{line_idx}"{audio_attr} data-tts-text="{escape(jp_plain, quote=True)}" data-tts-rate="1.0" title="朗读此句" aria-label="朗读此句">{_svg_icon("speaker", 15)}</button>
+                <div class="jp-line-actions">
+                  <button class="tts-mini" type="button" data-dlg-line="{line_idx}"{audio_attr} data-tts-text="{escape(jp_plain, quote=True)}" data-tts-rate="1.0" title="朗读此句" aria-label="朗读此句">{_svg_icon("speaker", 15)}</button>
+                  <button class="tool-toggle jp-shadow-rec-btn" type="button" data-jp-shadow-rec="{shadow_id}" aria-pressed="false" title="跟读录音（15–30秒）">跟读</button>
+                </div>
               </div>
               <div class="jp-cn" hidden>{escape(str(line.get('cn', '')))}</div>
               <div class="jp-note" hidden>{escape(str(line.get('note_cn', '')))}</div>
+              {_jp_shadow_tray_html(shadow_id, jp_plain, line_kana, audio_path)}
             </div>
             """
         )
@@ -630,12 +686,14 @@ def _japanese_panel_html(
             for h in (jp_item.get("hints") or [])
         )
         polite_jp = str(jp_item.get("polite_jp", ""))
+        polite_kana = str(jp_item.get("polite_kana", ""))
         trans_audio = str(jp_item.get("audio_path", "")).strip()
         trans_attr = (
             f' data-audio-src="{escape(trans_audio, quote=True)}"'
             if trans_audio
             else ""
         )
+        tr_shadow_id = f"tr_{idx}"
         jp_warmup_items.append(
             f"""
             <div class="warmup-item">
@@ -650,10 +708,14 @@ def _japanese_panel_html(
             <div class="jp-drill-card">
               <div class="sub-card-head">
                 <span class="badge-tag">日语句 {idx + 1}</span>
-                <button class="tts-btn" type="button"{trans_attr} data-tts-text="{escape(polite_jp, quote=True)}" data-tts-rate="1.0">
-                  {_svg_icon("speaker", 14)}<span>听参考发音</span>
-                </button>
+                <div class="phon-audio-btns">
+                  <button class="tts-btn" type="button"{trans_attr} data-tts-text="{escape(polite_jp, quote=True)}" data-tts-rate="1.0">
+                    {_svg_icon("speaker", 14)}<span>听参考发音</span>
+                  </button>
+                  <button class="tool-toggle jp-shadow-rec-btn" type="button" data-jp-shadow-rec="{tr_shadow_id}" aria-pressed="false" title="跟读录音（15–30秒）">跟读录音</button>
+                </div>
               </div>
+              {_jp_shadow_tray_html(tr_shadow_id, polite_jp, polite_kana, trans_audio)}
               <div class="prompt-stage">
                 <p class="prompt-cn">{escape(str(jp_item.get('cn_prompt', '')))}</p>
               </div>
@@ -732,6 +794,7 @@ def _japanese_panel_html(
             <button class="tool-toggle active" type="button" id="toggle-ruby">假名注音：开</button>
             <button class="tool-toggle" type="button" id="toggle-jp-cn">中文与语法提示：关</button>
           </div>
+          <p class="pron-note jp-shadow-support-note" data-jp-shadow-support-note hidden>当前浏览器不支持录音（MediaRecorder 不可用），仍可点击喇叭播放原声并口头跟读。</p>
 
           <div id="jp-dialogue-box" class="jp-dialogue-box">
             {''.join(lines_html)}
@@ -885,6 +948,7 @@ def _japanese_panel_html(
             <span class="step-pill">Step 2 / 2 · 合上提示写出日文</span>
             <button class="tool-toggle" type="button" id="jp-back-warmup">← 回到词汇与助词提示</button>
           </div>
+          <p class="pron-note jp-shadow-support-note" data-jp-shadow-support-note hidden>当前浏览器不支持录音（MediaRecorder 不可用），仍可点击「听参考发音」跟读练习。</p>
           {''.join(jp_cards)}
         </div>
       </section>

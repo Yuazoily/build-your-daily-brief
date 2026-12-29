@@ -217,6 +217,11 @@ def _today_panel_html(
           <div id="toefl-weak-summary" class="toefl-weak-summary">
             <p class="muted-note">完成今日听读、补全单词、写作或口语评测后，这里会自动沉淀错题型与易错词。</p>
           </div>
+          <div class="toefl-reset-row">
+            <span class="muted-note">仅重置近 14 天能力画像，不影响打卡与复习记录</span>
+            <button type="button" class="tool-toggle toefl-reset-btn" id="reset-toefl-profile-btn">重置能力画像</button>
+            <span class="copy-status" id="reset-toefl-profile-status"></span>
+          </div>
         </details>
       </section>
 

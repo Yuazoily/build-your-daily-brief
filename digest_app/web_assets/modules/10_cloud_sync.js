@@ -13,6 +13,7 @@
     const enBuilderKey = `db_en_builder_${RUN_DATE}`;
     const cwKey = `db_en_cw_${RUN_DATE}`;
     const enMetricsKey = `db_en_metrics_${RUN_DATE}`;
+    const enMetricsResetKey = "db_en_metrics_reset_at_v1";
     const jpMetricsKey = `db_jp_metrics_${RUN_DATE}`;
     const jpMetricsHistoryKey = "db_jp_metrics_history_v1";
     const enProfileKey = "db_en_profile_v1";
@@ -44,7 +45,15 @@
     }
 
     // Cloudflare D1 automatic bidirectional sync (single-tenant 'owner')
-    let cloudEnabled = !DEMO_MODE && (location.protocol === "http:" || location.protocol === "https:");
+    const NO_SYNC_SANDBOX = (() => {
+      try {
+        return typeof location !== "undefined" && typeof location.search === "string"
+          && new URLSearchParams(location.search).get("nosync") === "1";
+      } catch (_) {
+        return false;
+      }
+    })();
+    let cloudEnabled = !DEMO_MODE && !NO_SYNC_SANDBOX && (location.protocol === "http:" || location.protocol === "https:");
     let lastCloudSyncMs = 0;
     let cloudHydrating = false;
     const draftSyncTimers = new Map();
@@ -487,8 +496,17 @@
           });
         };
 
-        // 4b. 14-day TOEFL en_metrics merge & profile refresh
+        // 4b. 14-day TOEFL en_metrics merge & profile refresh (honor cloud reset tombstone)
         if (typeof mergeRecentEnMetrics === "function") {
+          const cloudResetAt = String(data.en_metrics_reset_at || "");
+          let localResetAt = "";
+          try { localResetAt = localStorage.getItem(enMetricsResetKey) || ""; } catch (_) {}
+          const parseTsFn = window.__SYNC_MERGE__?.parseTs;
+          const cloudResetMs = parseTsFn ? parseTsFn(cloudResetAt) : Date.parse(cloudResetAt) || 0;
+          const localResetMs = parseTsFn ? parseTsFn(localResetAt) : Date.parse(localResetAt) || 0;
+          if (cloudResetAt && cloudResetMs > localResetMs && typeof clearLocalEnMetrics === "function") {
+            clearLocalEnMetrics(cloudResetAt);
+          }
           const cloudRecent = Array.isArray(data.recent_en_metrics) ? data.recent_en_metrics : [];
           const cloudTodayMetrics = daily.en_metrics && typeof daily.en_metrics === "object" ? daily.en_metrics : {};
           const localTodayMetrics = loadJSON(enMetricsKey, {});

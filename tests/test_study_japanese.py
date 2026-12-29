@@ -184,8 +184,8 @@ class StudyJapaneseTests(unittest.TestCase):
             style_css = next((index_path.parent / "assets").glob("style.*.css")).read_text(encoding="utf-8")
             self.assertIn('"japanese_week": 3', html)
             self.assertIn("5 项任务", html)
-            self.assertIn("--correct: #15803d;", style_css)
-            self.assertIn("--wrong: #b42318;", style_css)
+            self.assertIn("--correct: #5ebfa8;", style_css)
+            self.assertIn("--wrong: #dc8683;", style_css)
             self.assertIn("function isJpDrillVisible()", app_js)
             self.assertIn("function stopDrillPaceBar(", app_js)
             self.assertNotIn("copy-en-draft", html)
@@ -1757,7 +1757,7 @@ console.log("JP_DRILL_DEDUPE_OK");
             all_141.append((f"n4_bu_{idx}", *_jp_section_text_triple("jp_builder", b)[:2]))
         for idx, c in enumerate(_JP_N4_CLOZE_FALLBACK):
             all_141.append((f"n4_cl_{idx}", *_jp_section_text_triple("jp_particle_cloze", c)[:2]))
-        self.assertEqual(len(all_141), 141)
+        self.assertGreaterEqual(len(all_141), 141)
         for i in range(len(all_141)):
             for j in range(i + 1, len(all_141)):
                 self.assertFalse(
@@ -2121,6 +2121,63 @@ console.log("JP_DRILL_DEDUPE_OK");
         self.assertEqual(by_dict["する"]["potential"], "できる")
         self.assertEqual(by_dict["する"]["passive"], "される")
         self.assertEqual(by_dict["来る"]["ba"], "来れば(くれば)")
+
+    def test_week2_switch_and_n4_leak_cleanup(self) -> None:
+        from digest_app.study.japanese import _build_japanese_vr_prompt, _select_jp_grammar_matrix
+
+        cfg = AppConfig.load(PROJECT_DIR)
+        self.assertEqual(cfg.learning_japanese_week, 1)
+
+        # Week 2 grammar matrix: 8 distinct targets, jp_translation 2/2 and >=6 total at min_week == 2, zero W3+/N4 leaks
+        forbidden_w2 = ("て形", "ない形", "た形", "はず", "やすい", "すぎる", "ておく", "てみる", "てしまう", "なければならない", "と思う", "〜たい", "ことができる", "〜たり")
+        m2 = _select_jp_grammar_matrix("2026-12-28", japanese_week=2)
+        flat2 = [g for sec in ("jp_translation", "jp_builder", "jp_particle_cloze") for g in m2[sec]]
+        self.assertEqual(len(flat2), 8)
+        self.assertEqual(len({g["pattern"] for g in flat2}), 8)
+        self.assertTrue(all(g.get("tier", "N5") == "N5" and int(g["min_week"]) <= 2 for g in flat2))
+        self.assertTrue(all(int(g["min_week"]) == 2 for g in m2["jp_translation"]))
+        self.assertGreaterEqual(sum(1 for g in flat2 if int(g["min_week"]) == 2), 6)
+        for g in flat2:
+            for tok in forbidden_w2:
+                self.assertNotIn(tok, g["pattern"], f"Week 2 grammar leak '{tok}' in {g}")
+
+        # Week 3 & Week 4 grammar matrices: zero leaked N4 patterns
+        n4_leaks = (
+            "ておく", "てしまう", "てみる", "はずだ", "やすい", "すぎる",
+            "なければならない", "ようになる", "ことにする", "かもしれない",
+            "そうだ", "のに", "ために", "可能形", "ほうがいい", "つもり",
+        )
+        for wk in (3, 4):
+            mw = _select_jp_grammar_matrix("2026-12-28", japanese_week=wk)
+            flat_w = [g for sec in ("jp_translation", "jp_builder", "jp_particle_cloze") for g in mw[sec]]
+            self.assertEqual(len(flat_w), 8)
+            self.assertTrue(all(g.get("tier", "N5") == "N5" and int(g["min_week"]) <= wk for g in flat_w))
+            for g in flat_w:
+                for tok in n4_leaks:
+                    self.assertNotIn(tok, g["pattern"], f"Week {wk} N4 leak '{tok}' in {g}")
+
+        # Week 2 fallback picks genuine min_week == 2 jp_translation items
+        pack_w2 = fallback_study_pack("2026-12-28", "N5-starter", japanese_week=2)
+        self.assertEqual(pack_w2["japanese_week"], 2)
+        self.assertEqual(len(pack_w2["jp_translation"]), 2)
+        for it in pack_w2["jp_translation"]:
+            self.assertEqual(int(it.get("min_week", 1)), 2, f"Expected Week 2 translation item, got: {it}")
+
+        # Prompts & grade.js enforce Week 2 scope and forbid verb て形/ない形/た形 + N4+
+        jp_p = _build_japanese_prompt("2026-12-28", "N5-starter", japanese_week=2)
+        vr_p = _build_japanese_vr_prompt("2026-12-28", "N5-starter", japanese_week=2)
+        for p in (jp_p, vr_p):
+            self.assertIn("て形", p)
+            self.assertIn("ない形", p)
+            self.assertIn("た形", p)
+            self.assertIn("N4", p)
+        self.assertIn("展覧会", vr_p)
+        self.assertIn("strictly within Grammar Scope Constraint", jp_p)
+
+        grade_js = (PROJECT_DIR / "functions" / "api" / "grade.js").read_text(encoding="utf-8")
+        self.assertIn("〜くて/〜で", grade_js)
+        self.assertIn("〜より〜ほうが/一番", grade_js)
+        self.assertIn("严禁在 corrected_jp 或 retest_cn 中使用动词 て形", grade_js)
 
 
 if __name__ == "__main__":

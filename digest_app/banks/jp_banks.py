@@ -1098,6 +1098,78 @@ _JP_TRANSLATION_EXTRA_FALLBACK: list[dict[str, Any]] = [
         "particle_breakdown_cn": "「辞書形＋前に」表达动作发生之前；「水をやる」表示给植物浇水。",
     },
     {
+        "min_week": 2,
+        "cn_prompt": "上周六的郊外远足不太远，风景也很漂亮。",
+        "hints": ["远足 ハイキング", "远 とおい", "风景 けしき"],
+        "polite_jp": "先週の土曜日のハイキングはあまり遠くなかったです。景色もきれいでした。",
+        "polite_kana": "せんしゅうの どようびの はいきんぐは あまり とおくなかったです。けしきも きれいでした。",
+        "casual_jp": "先週のハイキングはあまり遠くなかった。景色もきれいだった。",
+        "particle_breakdown_cn": "「あまり〜くなかったです」为い形容词过去否定；「も」表“也”；「きれいでした」为な形容词过去肯定。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "昨天晚上的聚会一点也不热闹。",
+        "hints": ["聚会 パーティー", "热闹 にぎやか", "一点也不 ぜんぜん"],
+        "polite_jp": "昨日の夜のパーティーはぜんぜん賑やかじゃありませんでした。",
+        "polite_kana": "きのうの よるの ぱーてぃーは ぜんぜん にぎやかじゃ ありませんでした。",
+        "casual_jp": "昨日のパーティーはぜんぜん賑やかじゃなかった。",
+        "particle_breakdown_cn": "「ぜんぜん」须搭配否定；な形容词过去否定为「〜じゃありませんでした」。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "这台笔记本电脑既轻便又很快，设计也很棒。",
+        "hints": ["轻 かるい", "快 はやい", "设计 デザイン"],
+        "polite_jp": "このノートパソコンは軽くて速いです。デザインも素敵です。",
+        "polite_kana": "この のーとぱそこんは かるくて はやいです。でざいんも すてきです。",
+        "casual_jp": "このノートパソコンは軽くて速い。デザインも素敵だ。",
+        "particle_breakdown_cn": "い形容词并列中顿去「い」加「くて」（軽くて速いです）；「素敵」是な形容词。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "这家美容院既干净又有名，所以客人很多。",
+        "hints": ["美容院 びよういん", "有名 ゆうめい", "客人 おきゃくさん"],
+        "polite_jp": "この美容院はきれいで有名ですから、お客さんが多いです。",
+        "polite_kana": "この びよういんは きれいで ゆうめいですから、おきゃくさんが おおいです。",
+        "casual_jp": "この美容院はきれいで有名だから、お客さんが多い。",
+        "particle_breakdown_cn": "な形容词并列中顿用词干加「で」（きれいで有名）；「から」引出原因。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "新干线比长途巴士更快捷，车厢里也很安静。",
+        "hints": ["长途巴士 夜行バス（やこうバス）", "新干线 新幹線（しんかんせん）", "安静 しずか"],
+        "polite_jp": "夜行バスより新幹線のほうが速いです。中も静かです。",
+        "polite_kana": "やこうばすより しんかんせんの ほうが はやいです。なかも しずかです。",
+        "casual_jp": "夜行バスより新幹線のほうが速い。中も静かだ。",
+        "particle_breakdown_cn": "比较句型「BよりAのほうが〜」表示“A 比 B 更……”；「中も」表示“内部也”。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "四季里我最喜欢秋天，因为每天都很凉爽。",
+        "hints": ["季节 きせつ", "秋天 あき", "凉爽 すずしい"],
+        "polite_jp": "季節の中で秋が一番好きです。毎日涼しいですから。",
+        "polite_kana": "きせつの なかで あきが いちばん すきです。まいにち すずしいですから。",
+        "casual_jp": "季節の中で秋が一番好き。毎日涼しいから。",
+        "particle_breakdown_cn": "最高级句型「[范围]の中で[项目]が一番〜」；「好き」对象用「が」。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "伯父不太喜欢甜点心，但是非常喜欢辣咖喱。",
+        "hints": ["伯父 おじ", "点心 お菓子（おかし）", "辣 からい"],
+        "polite_jp": "伯父は甘いお菓子があまり好きじゃありません。でも、辛いカレーが大好きです。",
+        "polite_kana": "おじは あまい おかしが あまり すきじゃ ありません。でも、からい かれーが だいすきです。",
+        "casual_jp": "伯父は甘いお菓子があまり好きじゃない。でも、辛いカレーが大好きだ。",
+        "particle_breakdown_cn": "「好き／大好き」的对象用「が」；「あまり〜じゃありません」为な形容词现在否定。",
+    },
+    {
+        "min_week": 2,
+        "cn_prompt": "我想要一个既轻又结实的红色双肩包。",
+        "hints": ["结实 丈夫（じょうぶ）", "红色 あかい", "双肩包 リュック"],
+        "polite_jp": "私は軽くて丈夫な赤いリュックが欲しいです。",
+        "polite_kana": "わたしは かるくて じょうぶな あかい りゅっくが ほしいです。",
+        "casual_jp": "軽くて丈夫な赤いリュックが欲しい。",
+        "particle_breakdown_cn": "い形容词「軽くて」并列连接な形容词「丈夫な」修饰名词；「欲しい」对象用「が」。",
+    },
+    {
         "min_week": 4,
         "cn_prompt": "会议室太闷热了，可以顺手把换气扇打开吗？",
         "hints": ["闷热 蒸し暑い（むしあつい）", "换气扇 換気扇（かんきせん）", "打开 つける"],
@@ -1116,19 +1188,41 @@ JAPANESE_WEEK_CURRICULUM: dict[int, dict[str, str]] = {
         "prompt_rule": "Strictly use Week 1 N5 polite です/ます/じゃありません/でした forms, あります/います existence sentences, and core particles は/が/を/に/で/へ/と/の. Avoid て形, ない形, or compound clauses.",
     },
     2: {
-        "label": "Week 2 · 形容词4变与喜好能力",
-        "focus_cn": "い/な形容词 4 变（现肯/现否/过肯/过否）+ 〜が好き/上手/欲しい",
-        "prompt_rule": "Focus on Week 2 N5 i-adjectives & na-adjectives across all 4 polite forms (〜い/くない/かった/くなかった です; 〜だ/じゃありません/でした/じゃありませんでした) and 〜が好きです/上手です/欲しいです.",
+        "label": "Week 2 · 形容词4变与比较/连句",
+        "focus_cn": "い/な形容词 4 变（现肯/现否/过肯/过否）、〜が好き/上手/欲しい、比较句（〜より〜ほうが/一番）、形容词并列（〜くて/〜で）与简单因果转折（〜から/〜ですが）",
+        "prompt_rule": (
+            "Focus strictly on N5 Week 2 grammar: polite verbs (〜ます/ません/ました/ませんでした/ましょう/ませんか), "
+            "i-adjectives & na-adjectives across all 4 polite forms (〜い/くない/かった/くなかった です; "
+            "〜です/じゃありません/でした/じゃありませんでした), adjective chaining (〜くて / 〜で), "
+            "〜が好き/嫌い/上手/下手/欲しい (with が), comparisons (〜より〜ほうが / 一番), "
+            "degree adverbs (とても/少し/あまり〜ない/ぜんぜん〜ない), and simple polite clauses with 〜から / 〜ですが. "
+            "Make sentences varied and natural rather than bare Week 1 'XはYでZをVます' clones. "
+            "STRICTLY FORBID verb て形 (〜てください/〜ています/〜てから/〜ておく/〜てしまう), verb ない形, verb た形, "
+            "〜たい, 〜ことができる, 〜と思います, 〜たり, and ALL N4/N3 grammar "
+            "(〜はずだ, 〜やすい/にくい, 〜すぎる, 〜なければならない, 〜なら, 〜かもしれない, 〜ようだ, passive/causative, keigo)."
+        ),
     },
     3: {
         "label": "Week 3 · 动词分类与て形连接",
-        "focus_cn": "动词一/二/三类分类 + て形 + 〜てください / 〜ています / AてB",
-        "prompt_rule": "Focus on Week 3 N5 verb て-form patterns: 〜てください (polite request), 〜ています (progressive/state), and AてB sequence.",
+        "focus_cn": "动词一/二/三类分类 + て形 + 〜てください / 〜ています / AてB / 〜てから / 〜てもいい・てはいけない",
+        "prompt_rule": (
+            "Cover N5 Week 1-3 focusing on verb て-form patterns: 〜てください (polite request), "
+            "〜ています (progressive/state), AてB sequence, 〜てから, and 〜てもいい/てはいけない. "
+            "STRICTLY FORBID verb ない形/た形, 〜たい, 〜ことができる, and ALL N4/N3 grammar "
+            "(〜ておく, 〜てしまう, 〜てみる, 〜はずだ, 〜やすい/にくい, 〜すぎる, 〜なければならない, passive/causative, keigo)."
+        ),
     },
     4: {
         "label": "Week 4 · ない/た形与5大复合句",
         "focus_cn": "ない形 / た形 + 5 大复合句型（〜たい / 〜ことができる / 〜から / 〜と思います / 〜たり〜たり）",
-        "prompt_rule": "Focus on Week 4 N5 ない-form / た-form and the 5 core patterns: 〜たいです, 〜ことができます, 〜から (reason), 〜と思います, and 〜たり〜たりします.",
+        "prompt_rule": (
+            "Cover pure N5 Week 1-4 focusing on ない-form / た-form and core N5 patterns: "
+            "〜たいです, 〜ことができます, 〜から/ので, 〜と思います, 〜たり〜たりします, 〜たことがあります, "
+            "〜ないでください, 〜まえに/あとで, 〜とき, 〜ながら. "
+            "STRICTLY FORBID ALL N4/N3 grammar (〜はずだ, 〜やすい/にくい, 〜すぎる, 〜ておく, 〜てしまう, 〜てみる, "
+            "〜なければならない, 〜ようになる, 〜ことにする, 〜かもしれない, 〜そうだ, 〜のに, 〜ために, 〜なら/ば/たら, "
+            "potential/passive/causative, keigo)."
+        ),
     },
 }
 
@@ -1321,14 +1415,14 @@ _JP_BUILDER_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             "grammar_tip_cn": "い形容词过去式去 い 加 かった，转折接 ですが。",
         },
         {
-            "cn_prompt": "我上周末不是很闲，所以没有去看电影。",
+            "cn_prompt": "我上周末不是很闲，但是很开心。",
             "prefix_jp": "私は",
             "chunks": ["先週末", "あまり", "暇じゃ", "なかった"],
-            "suffix_jp": "ので、家にいました。",
+            "suffix_jp": "ですが、楽しかったです。",
             "star_index": 2,
             "accepted_orders": [],
-            "valid_orders_note_cn": "「あまり」必须搭配否定「暇じゃなかった」，再接句尾原因「ので」。",
-            "grammar_tip_cn": "な形容词过去否定：「暇じゃなかった」，搭配「あまり〜ない」表“不太…”。",
+            "valid_orders_note_cn": "「あまり」必须搭配否定「暇じゃなかった」，再接转折「ですが、楽しかったです。」。",
+            "grammar_tip_cn": "な形容词过去否定：「暇じゃなかった」，搭配「あまり〜ない」表“不太…”，「〜ですが」表转折。",
         },
         {
             "cn_prompt": "小李非常喜欢日本料理，也很擅长做菜。",
@@ -1577,14 +1671,14 @@ _JP_BUILDER_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             "grammar_tip_cn": "たい 形接 ので 表示礼貌客观原因。",
         },
         {
-            "cn_prompt": "我觉得这份设计图非常清晰易懂。",
+            "cn_prompt": "我觉得这个软件非常方便。",
             "prefix_jp": "この",
-            "chunks": ["図は", "とても", "分かり", "やすい"],
+            "chunks": ["アプリは", "とても", "便利", "だ"],
             "suffix_jp": "と思います。",
             "star_index": 2,
             "accepted_orders": [],
-            "valid_orders_note_cn": "主语「図は」后接「とても」，再把「分かり」与「やすい」连成复合形容词。",
-            "grammar_tip_cn": "Vます去ます + やすい 表示“容易……”，视作い形容词。",
+            "valid_orders_note_cn": "主语「アプリは」后接「とても」，な形容词「便利」接「と思います」前须加「だ」。",
+            "grammar_tip_cn": "な形容词「便利」＋「だ」＋「と思います」表示个人看法。",
         },
         {
             "cn_prompt": "星期天去海边捡贝壳或骑自行车。",
@@ -1708,11 +1802,11 @@ _JP_CLOZE_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             ],
         },
         {
-            "cn_prompt": "我觉得数学比物理简单得多。",
-            "template_jp": "数学は物理___ずっと簡単___思います。",
+            "cn_prompt": "数学比物理简单得多，而且很有趣。",
+            "template_jp": "数学は物理___ずっと簡単___、面白いです。",
             "blanks": [
                 {"options": ["より", "から", "ほど", "まで"], "answer": "より", "image_tip_cn": "より＝比较基准（比物理）"},
-                {"options": ["だと", "にと", "をと", "でと"], "answer": "だと", "image_tip_cn": "な形容词「簡単」接 と思う 须加 だ → 簡単だと"},
+                {"options": ["で", "に", "を", "と"], "answer": "で", "image_tip_cn": "な形容词「簡単」并列连接后句时用 で → 簡単で"},
             ],
         },
         {
@@ -1725,7 +1819,7 @@ _JP_CLOZE_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
         },
         {
             "cn_prompt": "妹妹非常害怕大型犬。",
-            "template_jp": "妹は大きい犬___とても怖いようです。",
+            "template_jp": "妹は大きい犬___とても怖いです。",
             "blanks": [
                 {"options": ["が", "を", "に", "へ"], "answer": "が", "image_tip_cn": "怖い（害怕）的情感对象固定用 が"},
             ],
@@ -1779,11 +1873,11 @@ _JP_CLOZE_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             ],
         },
         {
-            "cn_prompt": "请把鞋子整齐地摆在玄关旁边。",
-            "template_jp": "靴を玄関の隅___きれいに並べて___ください。",
+            "cn_prompt": "请把鞋子整齐地摆在玄关角落。",
+            "template_jp": "靴を玄関の隅___きれいに並べ___ください。",
             "blanks": [
                 {"options": ["に", "で", "を", "へ"], "answer": "に", "image_tip_cn": "に＝摆放落点（摆在玄关角落）"},
-                {"options": ["おいて", "いて", "あって", "しまって"], "answer": "おいて", "image_tip_cn": "〜ておいて 表达预先摆好保持整齐"},
+                {"options": ["て", "た", "ない", "ます"], "answer": "て", "image_tip_cn": "二类动词「並べる」去 る 加 て → 並べてください（礼貌请求）"},
             ],
         },
         {
@@ -1852,11 +1946,11 @@ _JP_CLOZE_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             ],
         },
         {
-            "cn_prompt": "我想学会在二十分钟内做出味噌汤。",
-            "template_jp": "二十分以内___味噌汁を作れるよう___なりたいです。",
+            "cn_prompt": "我能在二十分钟内做出味噌汤。",
+            "template_jp": "二十分以内___味噌汁を作る___ができます。",
             "blanks": [
                 {"options": ["に", "で", "から", "を"], "answer": "に", "image_tip_cn": "以内 の时间截止点用 に"},
-                {"options": ["に", "と", "を", "へ"], "answer": "に", "image_tip_cn": "〜ようになる 表示能力状态变化"},
+                {"options": ["こと", "もの", "ため", "はず"], "answer": "こと", "image_tip_cn": "〜ことができます 表示“能够做某事”，动词辞书形接 こと"},
             ],
         },
         {
@@ -1884,8 +1978,8 @@ _JP_CLOZE_FALLBACK_BY_WEEK: dict[int, list[dict[str, Any]]] = {
             ],
         },
         {
-            "cn_prompt": "因为路标写得很清楚，所以谁都不会迷路。",
-            "template_jp": "標識が分かりやすい___、誰でも道___迷わないはずです。",
+            "cn_prompt": "因为路标很大，所以我觉得谁都不会迷路。",
+            "template_jp": "標識が大きい___、誰でも道___迷わないと思います。",
             "blanks": [
                 {"options": ["から", "のに", "まで", "より"], "answer": "から", "image_tip_cn": "から＝引出主观推断依据"},
                 {"options": ["に", "を", "で", "へ"], "answer": "に", "image_tip_cn": "道に迷う 是固定搭配助词 に"},

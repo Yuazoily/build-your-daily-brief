@@ -32,6 +32,8 @@ import {
   buildAnkiTsv,
   resolveCardType,
   resolveCardSubKind,
+  cleanMcqReference,
+  recoverLegacyJpVocabOptions,
 } from "../functions/_lib/sync_merge.js";
 import { onRequestPost, onRequestGet } from "../functions/api/sync.js";
 
@@ -179,6 +181,18 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
           streakDates.add(bindings[1]);
           return { success: true, meta: { changes: 1 } };
         }
+        if (sql.includes("DELETE FROM daily_progress") && sql.includes("kind = 'en_metrics'")) {
+          const [userId] = bindings;
+          let changes = 0;
+          for (const k of Array.from(rows.keys())) {
+            const parts = k.split(":");
+            if (parts[0] === userId && parts[2] === "en_metrics") {
+              rows.delete(k);
+              changes += 1;
+            }
+          }
+          return { success: true, meta: { changes } };
+        }
         if (sql.includes("DELETE FROM streak_dates")) {
           streakDates.delete(bindings[1]);
           return { success: true, meta: { changes: 1 } };
@@ -188,7 +202,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-            card_type, sub_kind, reference_kana,
+            card_type, sub_kind, reference_kana, card_payload,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           ] = bindings;
@@ -196,7 +210,7 @@ function createMockDb(initialRows = {}, initialCards = [], options = {}) {
             user_id, id, kind, source_date, prompt, reference, hint_note,
             user_draft, completed_date, next_review_date, interval_days,
             passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-            card_type, sub_kind, reference_kana,
+            card_type, sub_kind, reference_kana, card_payload,
             fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date,
             updated_at,
           };
@@ -1143,6 +1157,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
                 { name: "card_type" },
                 { name: "sub_kind" },
                 { name: "reference_kana" },
+                { name: "card_payload" },
                 { name: "fsrs_stability" },
                 { name: "fsrs_difficulty" },
                 { name: "fsrs_reps" },
@@ -1210,7 +1225,7 @@ test("backend hardening: GET /api/sync auth/origin, PRAGMA skips redundant ALTER
     request: new Request("https://example.test/api/sync?date=2026-12-24"),
   });
   assert.equal(fbResp.status, 200);
-  assert.equal(fallbackAlterCalls, 12);
+  assert.equal(fallbackAlterCalls, 13);
 
   // 3) pruneOldEphemeralProgress removes >45d ephemeral rows and keeps tasks/metrics/news_state/recent rows
   const pruneMap = new Map([
@@ -1529,6 +1544,8 @@ test("app.js simulated-DOM harness: boots cleanly across canonical NEXT_PRIORITY
       buildAnkiTsv,
       resolveCardType,
       resolveCardSubKind,
+      cleanMcqReference,
+      recoverLegacyJpVocabOptions,
     };
     vm.runInNewContext(appSrc, sandbox, { filename: "app.js" });
     return {
@@ -1933,8 +1950,8 @@ test("D1 incremental migration adds only the 5 missing FSRS columns outside db.b
     request: new Request("https://example.test/api/sync?date=2026-12-25"),
   });
   assert.equal(resp.status, 200);
-  assert.equal(migDb && alterSqls.length, 8);
-  for (const col of ["card_type", "sub_kind", "reference_kana", "fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
+  assert.equal(migDb && alterSqls.length, 9);
+  for (const col of ["card_type", "sub_kind", "reference_kana", "card_payload", "fsrs_stability", "fsrs_difficulty", "fsrs_reps", "fsrs_lapses", "last_review_date"]) {
     assert.ok(alterSqls.some((sql) => sql.includes(col)), `Expected ALTER for ${col}`);
   }
 });
@@ -2142,4 +2159,107 @@ test("trans_done syncs via /api/sync daily_patch and merges across devices", asy
   const getBody = await getResp.json();
   assert.equal(getBody.daily.trans_done.jp_0, "checkin");
   assert.equal(getBody.daily.trans_done.jp_1, "review_4d");
+});
+
+test("reset_en_metrics deletes all en_metrics rows, sets tombstone, and preserves tasks/jp_metrics", async () => {
+  const db = createMockDb({
+    "owner:2026-12-27:en_metrics": { reading: { done: 4, correct: 2, total: 4 } },
+    "owner:2026-12-28:en_metrics": { listening: { done: 4, correct: 3, total: 4 } },
+    "owner:2026-12-28:tasks": { en_reading: true },
+    "owner:2026-12-28:jp_metrics": { vocab: { done: 4, correct: 4, total: 4 } },
+  });
+  const resetResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset_en_metrics" }),
+    }),
+  });
+  assert.equal(resetResp.status, 200);
+  const resetBody = await resetResp.json();
+  assert.equal(resetBody.ok, true);
+  assert.ok(typeof resetBody.en_metrics_reset_at === "string" && resetBody.en_metrics_reset_at.length > 0);
+
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-28"),
+  });
+  const getBody = await getResp.json();
+  assert.equal(getBody.recent_en_metrics.length, 0);
+  assert.equal(getBody.en_metrics_reset_at, resetBody.en_metrics_reset_at);
+  assert.equal(getBody.daily.tasks.en_reading, true);
+  assert.equal(getBody.recent_jp_metrics.length, 1);
+});
+
+test("cleanMcqReference, recoverLegacyJpVocabOptions, and buildAnkiTsv jp_vocab options", async () => {
+  assert.equal(cleanMcqReference("B 中"), "中");
+  assert.equal(cleanMcqReference("B\n  中"), "中");
+  assert.equal(cleanMcqReference("食べます"), "食べます");
+
+  assert.deepEqual(
+    recoverLegacyJpVocabOptions(
+      "B 中",
+      "本棚在房间里，用「部屋の中に」；「上／下／前」表示具体方位，与句意不自然。"
+    ),
+    ["中", "上", "下", "前"]
+  );
+  assert.deepEqual(
+    recoverLegacyJpVocabOptions("A 静か", "A「静か」正确；B「高い」贵；C「安い」便宜；D「古い」旧"),
+    ["静か", "高い", "安い", "古い"]
+  );
+  assert.equal(recoverLegacyJpVocabOptions("B 中", "这是一段没有选项列表的普通解析。"), null);
+
+  const { tsv, count } = buildAnkiTsv([
+    {
+      id: "jp_vocab_1",
+      kind: "jp",
+      card_type: "atomic",
+      sub_kind: "jp_vocab",
+      prompt: "わたしの部屋の（ ）に小さい本棚があります。",
+      reference: "B 中",
+      hint_note: "本棚在房间里",
+      card_payload: { type: "mcq", options: ["上", "中", "下", "前"], answer_index: 1 },
+    },
+  ]);
+  assert.equal(count, 1);
+  const row = tsv.trim().split("\n")[3];
+  const [front, back, tags] = row.split("\t");
+  assert.ok(front.includes("A. 上 / B. 中 / C. 下 / D. 前"));
+  assert.equal(back.startsWith("中<br>"), true);
+  assert.equal(back.includes("B 中"), false);
+  assert.ok(tags.includes("daily-brief::jp::vocab"));
+
+  // Round-trip card_payload through /api/sync
+  const db = createMockDb();
+  const payloadObj = { type: "mcq", options: ["上", "中", "下", "前"], answer_index: 1 };
+  const postResp = await onRequestPost({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "upsert_card",
+        card: {
+          id: "jp_vocab_payload_rt",
+          kind: "jp",
+          card_type: "atomic",
+          sub_kind: "jp_vocab",
+          prompt: "わたしの部屋の（ ）に小さい本棚があります。",
+          reference: "中",
+          card_payload: payloadObj,
+          completed_date: "2026-12-28",
+          next_review_date: "2026-12-29",
+        },
+      }),
+    }),
+  });
+  assert.equal(postResp.status, 200);
+  const getResp = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://example.test/api/sync?date=2026-12-28"),
+  });
+  const body = await getResp.json();
+  const rtCard = body.history.find((c) => c.id === "jp_vocab_payload_rt");
+  assert.deepEqual(rtCard.card_payload, payloadObj);
 });

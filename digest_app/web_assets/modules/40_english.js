@@ -394,6 +394,7 @@
             if (persist && typeof upsertStudyHistory === "function") {
               const prefixEl = inp.closest?.(".cw-token")?.querySelector?.(".cw-prefix");
               const prefix = String(prefixEl?.textContent || fullWord.slice(0, Math.max(0, fullWord.length - ans.length)));
+              const extractedSentence = extractCwSentence(inp, prefix);
               const hintNote = userRaw ? `补全单词错词（你填了：${prefix}${userRaw}）` : "补全单词错词";
               upsertStudyHistory({
                 id: `en_cw_${RUN_DATE}_${fullWord.toLowerCase()}`,
@@ -401,9 +402,16 @@
                 card_type: "atomic",
                 sub_kind: "en_cw",
                 source_date: RUN_DATE,
-                prompt: extractCwSentence(inp, prefix),
+                prompt: extractedSentence,
                 reference: fullWord,
                 hint_note: hintNote,
+                card_payload: {
+                  type: "cw",
+                  sentence: extractedSentence,
+                  prefix,
+                  answer: ans,
+                  full_word: fullWord,
+                },
                 completed_date: RUN_DATE,
                 next_review_date: addDays(RUN_DATE, 1),
                 interval_days: 1,
@@ -518,10 +526,11 @@
       } else {
         order.forEach((origIdx, pos) => {
           const srcBtn = poolMap.get(Number(origIdx));
+          if (!srcBtn || !srcBtn.textContent.trim()) return;
           const chip = document.createElement("button");
           chip.type = "button";
           chip.className = "builder-chip in-slot";
-          chip.textContent = srcBtn ? srcBtn.textContent : "";
+          chip.textContent = srcBtn.textContent;
           chip.addEventListener("click", () => {
             if (card.dataset.locked === "1") return;
             enBuilderSelected[idx].splice(pos, 1);
@@ -628,6 +637,16 @@
             prompt: promptText,
             reference: String(card.dataset.enAnswer || "").trim(),
             hint_note: hintParts.join("；"),
+            card_payload: {
+              type: "en_builder",
+              context: ctxText,
+              prefix: fixedPrefix,
+              suffix: fixedSuffix,
+              chunks: chunks.slice(),
+              distractor,
+              answer: String(card.dataset.enAnswer || "").trim(),
+              accepted: validAnswers,
+            },
             completed_date: RUN_DATE,
             next_review_date: addDays(RUN_DATE, 1),
             interval_days: 1,
@@ -1896,8 +1915,10 @@
           ? `${profile.cefr} · 约 ${profile.legacyRange}`
           : "待积累";
       }
-      if (metaEl && profile.days > 0) {
-        metaEl.textContent = `近 ${profile.days} 天做题汇总 · TOEFL 1.0–6.0`;
+      if (metaEl) {
+        metaEl.textContent = profile.days > 0
+          ? `近 ${profile.days} 天做题汇总 · TOEFL 1.0–6.0`
+          : "近 14 天做题数据汇总";
       }
       const secPairs = [
         ["reading", profile.sections.reading, profile.accuracy.reading !== null ? `正确率 ${profile.accuracy.reading}%` : "尚无记录"],
@@ -1982,7 +2003,22 @@
       return nextRows;
     }
 
+    function clearLocalEnMetrics(resetAtIso = "") {
+      try {
+        localStorage.removeItem(enProfileKey);
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i += 1) {
+          const k = localStorage.key(i);
+          if (k && /^db_en_metrics_\d{4}-\d{2}-\d{2}$/.test(k)) toRemove.push(k);
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+        if (resetAtIso) localStorage.setItem(enMetricsResetKey, String(resetAtIso));
+      } catch (_) {}
+      renderToeflProfileCard([]);
+    }
+
     function recordEnMetricsPatch(patch) {
+      if (NO_SYNC_SANDBOX) return;
       if (!patch || typeof patch !== "object") return;
       const prev = loadJSON(enMetricsKey, {});
       const merged = window.__SYNC_MERGE__?.mergeDailyProgress
@@ -1991,6 +2027,51 @@
       saveJSON(enMetricsKey, merged);
       mergeRecentEnMetrics([], merged);
       syncToCloud({ action: "daily_patch", date: RUN_DATE, kind: "en_metrics", patch });
+    }
+
+    const resetToeflBtn = document.getElementById("reset-toefl-profile-btn");
+    const resetToeflStatus = document.getElementById("reset-toefl-profile-status");
+    if (resetToeflBtn) {
+      let resetConfirmTimer = null;
+      resetToeflBtn.addEventListener("click", async () => {
+        if (!resetToeflBtn.classList.contains("is-confirming")) {
+          resetToeflBtn.classList.add("is-confirming");
+          resetToeflBtn.textContent = "再次点击确认清空";
+          if (resetToeflStatus) resetToeflStatus.textContent = "";
+          if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+          resetConfirmTimer = setTimeout(() => {
+            resetToeflBtn.classList.remove("is-confirming");
+            resetToeflBtn.textContent = "重置能力画像";
+            resetConfirmTimer = null;
+          }, 5000);
+          return;
+        }
+        if (resetConfirmTimer) {
+          clearTimeout(resetConfirmTimer);
+          resetConfirmTimer = null;
+        }
+        resetToeflBtn.disabled = true;
+        resetToeflBtn.classList.remove("is-confirming");
+        resetToeflBtn.textContent = "正在重置...";
+        const localIso = new Date().toISOString();
+        clearLocalEnMetrics(localIso);
+        try {
+          if (cloudEnabled) {
+            const resp = await syncToCloud({ action: "reset_en_metrics" });
+            if (resp && resp.en_metrics_reset_at) {
+              try { localStorage.setItem(enMetricsResetKey, String(resp.en_metrics_reset_at)); } catch (_) {}
+            }
+          }
+          if (resetToeflStatus) {
+            resetToeflStatus.textContent = cloudEnabled
+              ? "已重置，云端与多端将重新记录近 14 天画像"
+              : "已重置，将重新记录近 14 天画像";
+          }
+        } finally {
+          resetToeflBtn.disabled = false;
+          resetToeflBtn.textContent = "重置能力画像";
+        }
+      });
     }
     const speakingDoneBtn = document.getElementById("speaking-mark-done-btn");
     if (speakingDoneBtn) {

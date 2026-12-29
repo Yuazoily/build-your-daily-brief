@@ -453,6 +453,16 @@
             prompt: promptParts.join("\n"),
             reference: `${prefixJp}${gradeRes.standardSentence}${suffixJp}`,
             hint_note: validNote || gradeRes.message || "",
+            card_payload: {
+              type: "jp_builder",
+              prefix_jp: prefixJp,
+              suffix_jp: suffixJp,
+              chunks: targetChunks.slice(),
+              accepted_orders: acceptedOrders,
+              swappable_groups: swappableGroups,
+              star_index: Number(card.dataset.starIndex ?? 2),
+              cn_prompt: cnText,
+            },
             japanese_week: JAPANESE_WEEK,
             japanese_level: JAPANESE_LEVEL,
             completed_date: RUN_DATE,
@@ -596,19 +606,32 @@
             const inlineEl = card.querySelector(".cloze-inline");
             let blankedSent = "";
             let filledSent = "";
+            const clozeSegments = [];
+            const clozeSlots = [];
+            let curSeg = "";
             if (inlineEl) {
               Array.from(inlineEl.childNodes || []).forEach((node) => {
                 if (node.classList?.contains("cloze-seg")) {
                   const segTxt = node.textContent || "";
                   blankedSent += segTxt;
                   filledSent += segTxt;
+                  curSeg += segTxt;
                 } else if (node.classList?.contains("cloze-slot-group")) {
+                  clozeSegments.push(curSeg);
+                  curSeg = "";
                   blankedSent += "（___）";
-                  const ansPill = node.querySelector(".cloze-pill");
-                  filledSent += String(ansPill?.dataset?.clozeAns || "___");
+                  const pills = Array.from(node.querySelectorAll(".cloze-pill"));
+                  const ansPill = pills[0];
+                  const ansText = String(ansPill?.dataset?.clozeAns || "___");
+                  filledSent += ansText;
+                  clozeSlots.push({
+                    options: pills.map((p) => String(p.dataset.clozeOpt || p.textContent || "").trim()).filter(Boolean),
+                    answer: ansText,
+                  });
                 }
               });
             }
+            clozeSegments.push(curSeg);
             const fbEl = document.querySelector(`[data-cloze-feedback="${cIdx}"]`);
             const tips = fbEl
               ? Array.from(fbEl.querySelectorAll("ul.detail-list li")).map((li) => (li.textContent || "").trim()).filter(Boolean)
@@ -622,6 +645,11 @@
               prompt: blankedSent.trim(),
               reference: filledSent.trim(),
               hint_note: tips.join("；"),
+              card_payload: {
+                type: "cloze",
+                segments: clozeSegments,
+                slots: clozeSlots,
+              },
               japanese_week: JAPANESE_WEEK,
               japanese_level: JAPANESE_LEVEL,
               completed_date: RUN_DATE,
@@ -1077,6 +1105,13 @@
               prompt: `${q.prompt}\n${q.target}`,
               reference: String(q.answer || ""),
               hint_note: String(q.tip || ""),
+              card_payload: {
+                type: "drill",
+                choices: Array.isArray(q.choices) ? q.choices.slice() : [],
+                answer: String(q.answer || ""),
+                tts: String(q.tts || ""),
+                drill_key: String(q.drillKey || ""),
+              },
               japanese_week: JAPANESE_WEEK,
               japanese_level: JAPANESE_LEVEL,
               completed_date: RUN_DATE,
@@ -1376,4 +1411,379 @@
       syncToCloud({ action: "daily_patch", date: RUN_DATE, kind: "jp_metrics", patch: stamped });
     }
     renderJpReadinessBanner();
+
+    // Japanese shadowing recorder (15-30s MediaRecorder + edge-tts contrast + /api/pronunciation jp_shadowing)
+    const JP_SHADOW_MAX_MS = 30000;
+    const canRecordJpShadow = Boolean(
+      typeof navigator !== "undefined" &&
+      navigator.mediaDevices?.getUserMedia &&
+      typeof window.MediaRecorder === "function"
+    );
+    const jpShadowBlobs = new Map();
+    const jpShadowTimers = new Map();
+    let activeJpShadow = null; // { id, recorder?, stream?, pending?, cancelled?, btn? }
+    let jpShadowEvalBusy = false;
+
+    function resetJpShadowRecBtn(btn, isRecording) {
+      if (!btn) return;
+      if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent || "跟读";
+      btn.textContent = isRecording ? "停止录音" : btn.dataset.idleLabel;
+      btn.classList.toggle("is-repeating", Boolean(isRecording));
+      btn.setAttribute("aria-pressed", isRecording ? "true" : "false");
+    }
+
+    function renderJpShadowNote(panel, message, isWarn = false) {
+      if (!panel) return;
+      panel.hidden = false;
+      panel.textContent = "";
+      const p = document.createElement("p");
+      p.className = isWarn ? "pron-note is-warn" : "pron-note";
+      p.textContent = String(message || "");
+      panel.appendChild(p);
+    }
+
+    function renderJpShadowResult(panel, data) {
+      if (!panel) return;
+      panel.hidden = false;
+      panel.textContent = "";
+
+      const scores = data?.scores || {};
+      const badgeWrap = document.createElement("div");
+      badgeWrap.className = "pron-scores";
+      if (data?.provider) {
+        const pTag = document.createElement("span");
+        pTag.className = "pron-provider-tag";
+        pTag.textContent = data.provider === "gemini_audio"
+          ? "Gemini 日语听音诊错"
+          : (typeof providerDisplayLabel === "function" ? providerDisplayLabel(data.provider) : "日语跟读核对");
+        badgeWrap.appendChild(pTag);
+      }
+      [["综合", scores.pronunciation], ["准确", scores.accuracy], ["流利", scores.fluency], ["完整", scores.completeness]].forEach(([lbl, val]) => {
+        const b = document.createElement("span");
+        const n = Number(val) || 0;
+        b.className = `pron-score-badge ${n >= 80 ? "is-good" : n >= 60 ? "is-warn" : "is-bad"}`;
+        b.textContent = `${lbl} ${n}`;
+        badgeWrap.appendChild(b);
+      });
+      panel.appendChild(badgeWrap);
+
+      if (data?.delivery_tip_cn) {
+        const tipP = document.createElement("p");
+        tipP.className = "pron-note";
+        tipP.style.marginBottom = "6px";
+        tipP.textContent = `发音建议：${data.delivery_tip_cn}`;
+        panel.appendChild(tipP);
+      }
+
+      if (data?.recognizedText || data?.recognizedKana) {
+        const txP = document.createElement("p");
+        txP.className = "pron-transcript";
+        txP.lang = "ja";
+        const heard = [data.recognizedText, data.recognizedKana && data.recognizedKana !== data.recognizedText ? `（${data.recognizedKana}）` : ""].join("");
+        txP.textContent = `识别内容：${heard}`;
+        panel.appendChild(txP);
+      }
+
+      const fb = data?.jp_phonetics_feedback;
+      if (fb && typeof fb === "object") {
+        const grid = document.createElement("div");
+        grid.className = "jp-shadow-diag-grid";
+        [
+          ["长音", fb.long_vowel_cn],
+          ["促音", fb.sokuon_cn],
+          ["浊音/半浊音", fb.dakuten_cn],
+          ["语调/音调", fb.pitch_cn],
+          ["清晰度/节奏", fb.clarity_cn],
+        ].forEach(([label, text]) => {
+          if (!text) return;
+          const cell = document.createElement("div");
+          cell.className = "jp-shadow-diag-item";
+          const st = document.createElement("strong");
+          st.textContent = label;
+          const sp = document.createElement("span");
+          sp.textContent = String(text);
+          cell.appendChild(st);
+          cell.appendChild(sp);
+          grid.appendChild(cell);
+        });
+        if (grid.childNodes.length) panel.appendChild(grid);
+
+        if (Array.isArray(fb.issues) && fb.issues.length) {
+          const list = document.createElement("div");
+          list.className = "grade-bug-list";
+          list.style.marginTop = "8px";
+          fb.issues.forEach((iss) => {
+            const row = document.createElement("div");
+            row.className = "grade-bug-item";
+            const tg = document.createElement("span");
+            tg.className = "grade-bug-tag";
+            tg.textContent = iss.category || "发音";
+            row.appendChild(tg);
+            if (iss.target || iss.heard) {
+              const diff = document.createElement("div");
+              diff.className = "grade-bug-diff";
+              if (iss.heard) {
+                const del = document.createElement("span");
+                del.className = "grade-del";
+                del.lang = "ja";
+                del.textContent = iss.heard;
+                diff.appendChild(del);
+                diff.appendChild(document.createTextNode(" → "));
+              }
+              if (iss.target) {
+                const fix = document.createElement("span");
+                fix.className = "grade-fix";
+                fix.lang = "ja";
+                fix.textContent = iss.target;
+                diff.appendChild(fix);
+              }
+              row.appendChild(diff);
+            }
+            if (iss.tip_cn) {
+              const r = document.createElement("p");
+              r.className = "muted-note";
+              r.textContent = iss.tip_cn;
+              row.appendChild(r);
+            }
+            list.appendChild(row);
+          });
+          panel.appendChild(list);
+        }
+      }
+    }
+
+    function stopActiveJpShadowRecording() {
+      if (!activeJpShadow) return;
+      const cur = activeJpShadow;
+      const tid = jpShadowTimers.get(cur.id);
+      if (tid) {
+        clearInterval(tid);
+        jpShadowTimers.delete(cur.id);
+      }
+      resetJpShadowRecBtn(cur.btn, false);
+      if (cur.pending) {
+        cur.cancelled = true;
+        activeJpShadow = null;
+      } else if (cur.recorder) {
+        try { cur.recorder.stop(); } catch (_) {}
+      }
+    }
+
+    async function startJpShadowRecording(id, btn) {
+      const tray = document.querySelector(`[data-jp-shadow-tray="${id}"]`);
+      const timerWrap = document.querySelector(`[data-jp-shadow-timer="${id}"]`);
+      const secEl = document.querySelector(`[data-jp-shadow-sec="${id}"]`);
+      const fillEl = document.querySelector(`[data-jp-shadow-fill="${id}"]`);
+      const panel = document.querySelector(`[data-jp-shadow-result="${id}"]`);
+      const playback = document.querySelector(`[data-jp-shadow-playback="${id}"]`);
+      const compareBtn = document.querySelector(`[data-jp-shadow-compare="${id}"]`);
+      const evalBtn = document.querySelector(`[data-jp-shadow-eval="${id}"]`);
+      if (tray) tray.hidden = false;
+
+      if (activeJpShadow && activeJpShadow.id === id) {
+        stopActiveJpShadowRecording();
+        if (secEl) secEl.textContent = "已结束录音";
+        return;
+      }
+      stopActiveJpShadowRecording();
+      clearJpPlaybackUI();
+      pauseAllAudioElements();
+      if (typeof stopInterviewPromptAudio === "function") stopInterviewPromptAudio();
+
+      if (!canRecordJpShadow) {
+        renderJpShadowNote(panel, "当前浏览器不支持录音（MediaRecorder 不可用），已降级为原声跟读模式。", true);
+        return;
+      }
+
+      const pendingEntry = { id, btn, pending: true, cancelled: false };
+      activeJpShadow = pendingEntry;
+      resetJpShadowRecBtn(btn, true);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (pendingEntry.cancelled || activeJpShadow !== pendingEntry) {
+          stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          if (activeJpShadow === pendingEntry) activeJpShadow = null;
+          resetJpShadowRecBtn(btn, false);
+          return;
+        }
+        const chunks = [];
+        const recorder = new MediaRecorder(stream);
+        activeJpShadow = { id, btn, recorder, stream };
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = () => {
+          const tid = jpShadowTimers.get(id);
+          if (tid) {
+            clearInterval(tid);
+            jpShadowTimers.delete(id);
+          }
+          stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+          if (activeJpShadow && activeJpShadow.id === id) activeJpShadow = null;
+          resetJpShadowRecBtn(btn, false);
+          if (!chunks.length) {
+            renderJpShadowNote(panel, "未采集到有效音频，请重新点击跟读。", true);
+            return;
+          }
+          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          jpShadowBlobs.set(id, blob);
+          if (playback) {
+            const prevUrl = playback.dataset.blobUrl;
+            if (prevUrl) { try { URL.revokeObjectURL(prevUrl); } catch (_) {} }
+            const url = URL.createObjectURL(blob);
+            playback.dataset.blobUrl = url;
+            playback.src = url;
+            playback.hidden = false;
+          }
+          if (compareBtn) compareBtn.hidden = false;
+          if (evalBtn) evalBtn.hidden = false;
+          if (panel) {
+            renderJpShadowNote(panel, "已保存本地录音：可直接回听并点击「对比原声」，或点击「AI 诊错」。", false);
+          }
+        };
+        if (timerWrap) timerWrap.hidden = false;
+        if (secEl) secEl.textContent = "0.0s / 30.0s";
+        if (fillEl) fillEl.style.width = "0%";
+        if (panel) panel.hidden = true;
+        recorder.start();
+        const startedAt = Date.now();
+        const tid = setInterval(() => {
+          const elapsed = Math.min(JP_SHADOW_MAX_MS, Date.now() - startedAt);
+          if (secEl) secEl.textContent = `${(elapsed / 1000).toFixed(1)}s / 30.0s`;
+          if (fillEl) fillEl.style.width = `${((elapsed / JP_SHADOW_MAX_MS) * 100).toFixed(1)}%`;
+          if (elapsed >= JP_SHADOW_MAX_MS) {
+            if (secEl) secEl.textContent = "30.0s · 已自动停止";
+            stopActiveJpShadowRecording();
+          }
+        }, 100);
+        jpShadowTimers.set(id, tid);
+      } catch (_) {
+        if (activeJpShadow === pendingEntry) activeJpShadow = null;
+        resetJpShadowRecBtn(btn, false);
+        renderJpShadowNote(panel, "无法访问麦克风，已保留纯原声播放跟读；请检查浏览器麦克风权限。", true);
+      }
+    }
+
+    async function runJpShadowEval(id, btn) {
+      if (jpShadowEvalBusy) return;
+      const panel = document.querySelector(`[data-jp-shadow-result="${id}"]`);
+      const blob = jpShadowBlobs.get(id);
+      if (!blob) {
+        renderJpShadowNote(panel, "请先完成跟读录音后再发起 AI 诊错。", true);
+        return;
+      }
+      const refText = String(btn?.dataset?.jpShadowRef || "").trim();
+      const refKana = String(btn?.dataset?.jpShadowKana || "").trim();
+      if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent || "AI 诊错";
+      jpShadowEvalBusy = true;
+      btn.disabled = true;
+      btn.textContent = "诊错中...";
+
+      if (DEMO_MODE) {
+        await new Promise((r) => setTimeout(r, 220));
+        renderJpShadowNote(
+          panel,
+          "演示模式：已保留纯本地录音回听与「对比原声」功能；部署到 Cloudflare Pages 并配置 GEMINI_API_KEY 后将启用长音/促音/浊音/语调听音诊错。",
+          false
+        );
+        btn.disabled = false;
+        btn.textContent = btn.dataset.idleLabel;
+        jpShadowEvalBusy = false;
+        return;
+      }
+
+      renderJpShadowNote(panel, "正在上传日语录音并分析长音/促音/浊音/语调...", false);
+      try {
+        if (typeof encodeBlobToWav16k !== "function") {
+          throw new Error("当前浏览器不支持本地音频编码，请直接使用本地回听对比原声。");
+        }
+        const encoded = await encodeBlobToWav16k(blob, 30);
+        if (encoded.wavBlob.size > 2 * 1024 * 1024) {
+          renderJpShadowNote(panel, "音频超过 2MB 上限，请缩短录音后重试。", true);
+          return;
+        }
+        const form = new FormData();
+        form.append("audio", encoded.wavBlob, "jp_shadowing.wav");
+        form.append("mode", "jp_shadowing");
+        form.append("reference_text", refText);
+        if (refKana) form.append("reference_kana", refKana);
+        const resp = await fetch("/api/pronunciation", { method: "POST", body: form });
+        const data = await resp.json().catch(() => ({}));
+        if (resp.status === 503 || (resp.status === 422 && data?.error === "transcript_required")) {
+          renderJpShadowNote(
+            panel,
+            data?.message || "当前环境暂无法调用 Gemini 日语听音评测，已优雅降级为纯本地录音回听与原声对比。",
+            false
+          );
+          return;
+        }
+        if (resp.status === 429) {
+          renderJpShadowNote(panel, data?.message || "评测请求繁忙或免费额度已用完，请稍后重试（本地回听不受影响）。", true);
+          return;
+        }
+        if (!resp.ok || !data?.ok) {
+          renderJpShadowNote(panel, data?.message || `诊错失败（HTTP ${resp.status}），已保留本地回听与原声对比。`, true);
+          return;
+        }
+        renderJpShadowResult(panel, data);
+      } catch (err) {
+        renderJpShadowNote(panel, `${err?.message || "网络异常"}（已保留本地录音回听与原声对比）`, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = btn.dataset.idleLabel;
+        jpShadowEvalBusy = false;
+      }
+    }
+
+    if (!canRecordJpShadow) {
+      document.querySelectorAll("[data-jp-shadow-support-note]").forEach((el) => {
+        el.hidden = false;
+      });
+      document.querySelectorAll(".jp-shadow-rec-btn").forEach((btn) => {
+        btn.disabled = true;
+        btn.title = "当前浏览器不支持录音";
+      });
+    } else {
+      document.querySelectorAll("[data-jp-shadow-rec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          startJpShadowRecording(String(btn.dataset.jpShadowRec || ""), btn);
+        });
+      });
+    }
+
+    document.querySelectorAll("[data-jp-shadow-compare]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const audioSrc = String(btn.dataset.jpShadowAudioSrc || "").trim();
+        const text = String(btn.dataset.jpShadowRef || "").trim();
+        stopActiveJpShadowRecording();
+        clearJpPlaybackUI();
+        pauseAllAudioElements();
+        if (typeof stopInterviewPromptAudio === "function") stopInterviewPromptAudio();
+        const seq = jpPlaybackSeq;
+        if (audioSrc) {
+          btn.classList.add("is-playing");
+          playClip(
+            audioSrc,
+            1.0,
+            null,
+            () => { if (seq === jpPlaybackSeq) btn.classList.remove("is-playing"); },
+            () => {
+              if (seq !== jpPlaybackSeq) return;
+              clearJpPlaybackUI();
+              speakJP(text, 1.0, jpPlaybackSeq);
+            },
+            seq
+          );
+          return;
+        }
+        speakJP(text, 1.0, seq);
+      });
+    });
+
+    document.querySelectorAll("[data-jp-shadow-eval]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        runJpShadowEval(String(btn.dataset.jpShadowEval || ""), btn);
+      });
+    });
+
 

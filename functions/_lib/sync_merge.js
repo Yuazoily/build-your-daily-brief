@@ -1238,6 +1238,63 @@ const SUB_KIND_BADGE_MAP = Object.freeze({
 });
 
 /**
+ * Strip leading MCQ option letter prefix such as "B 中" or "B\n  中" -> "中".
+ */
+export function cleanMcqReference(raw) {
+  return String(raw ?? "").trim().replace(/^[A-D]\s+/, "").trim();
+}
+
+/**
+ * Best-effort recovery of MCQ options for legacy jp_vocab cards missing card_payload.
+ * Returns [answer, ...distractors] (3-4 items) when cleanly extractable, otherwise null.
+ */
+export function recoverLegacyJpVocabOptions(reference, hintNote) {
+  const ans = cleanMcqReference(reference);
+  if (!ans) return null;
+  const hint = String(hintNote ?? "").trim();
+  if (!hint) return null;
+
+  // Pattern 1: bracketed slash group like 「上／下／前」 or 『上/下/前』
+  const bracketRe = /[「『]([^「」『』]+)[」』]/g;
+  let m;
+  while ((m = bracketRe.exec(hint)) !== null) {
+    const inner = m[1];
+    if (!/[／/]/.test(inner)) continue;
+    const rawTokens = inner.split(/[／/]/).map((t) => t.trim()).filter(Boolean);
+    const seen = new Set([ans]);
+    const unique = [];
+    let valid = true;
+    for (const tok of rawTokens) {
+      if (tok.length > 12 || /[。，；：！？\s]/.test(tok) || seen.has(tok)) {
+        valid = false;
+        break;
+      }
+      seen.add(tok);
+      unique.push(tok);
+    }
+    if (valid && unique.length >= 2 && unique.length <= 3) {
+      return [ans, ...unique];
+    }
+  }
+
+  // Pattern 2: letter-labeled distractors like A「上」 C「下」 D「前」
+  const letterRe = /[A-D][.．、:：\s]*[「『]([^「」『』]{1,14})[」』]/g;
+  const seen2 = new Set([ans]);
+  const distractors = [];
+  while ((m = letterRe.exec(hint)) !== null) {
+    const tok = m[1].trim();
+    if (!tok || /[。，；：！？\s]/.test(tok) || seen2.has(tok)) continue;
+    seen2.add(tok);
+    distractors.push(tok);
+  }
+  if (distractors.length >= 2 && distractors.length <= 3) {
+    return [ans, ...distractors];
+  }
+
+  return null;
+}
+
+/**
  * Build an Anki-ready UTF-8 TSV string (no BOM so #separator:tab starts at byte 0).
  * Columns: Front \t Back \t Tags
  */
@@ -1260,10 +1317,24 @@ export function buildAnkiTsv(cards) {
           ? `[日语·${jpLevelTag}]`
           : (SUB_KIND_BADGE_MAP[subKind] || "[日语]"))
       : (SUB_KIND_BADGE_MAP[subKind] || (isEssay ? "[英语·写作]" : "[英语]"));
-    const frontPrompt = escapeAnkiTsvField(prompt || "（无题目）");
+    let frontRaw = prompt || "（无题目）";
+    if (
+      subKind === "jp_vocab" &&
+      isPlainObj(card.card_payload) &&
+      card.card_payload.type === "mcq" &&
+      Array.isArray(card.card_payload.options) &&
+      card.card_payload.options.length >= 2
+    ) {
+      const optLine = card.card_payload.options
+        .map((o, i) => `${String.fromCharCode(65 + i)}. ${String(o || "").trim()}`)
+        .join(" / ");
+      frontRaw = `${frontRaw}\n${optLine}`;
+    }
+    const frontPrompt = escapeAnkiTsvField(frontRaw);
     const front = `${badge} ${frontPrompt}`;
 
-    const refEsc = escapeAnkiTsvField(reference || String(card.user_draft || "").trim());
+    const cleanRef = subKind === "jp_vocab" ? cleanMcqReference(reference) : reference;
+    const refEsc = escapeAnkiTsvField(cleanRef || String(card.user_draft || "").trim());
     const hintEsc = escapeAnkiTsvField(card.hint_note || "");
     const back = hintEsc
       ? `${refEsc}<br><small>提示：${hintEsc}</small>`

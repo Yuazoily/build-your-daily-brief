@@ -863,7 +863,8 @@ class CollectorAndStorageTests(unittest.TestCase):
                 mono_article = mixed_html.split('data-news-url="https://example.com/mono"')[0].split('<article ')[-1]
                 self.assertNotIn("has-bilingual", mono_article)
 
-                css_text = (PROJECT_DIR / "digest_app" / "web_assets" / "style.css").read_text(encoding="utf-8")
+                from digest_app.local_site import load_app_style
+                css_text = load_app_style()
                 self.assertIn('#panel-news[data-news-lang="en"] .story.has-bilingual .news-primary-zh', css_text)
 
                 # Verify fetch_live_site_meta extracts recent_shown_news_keys via a single latest.json HTTP request

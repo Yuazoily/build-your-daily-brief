@@ -11,6 +11,8 @@ from .english_panel import (
     _word_completion_html,
 )
 from .helpers import (
+    APP_SCRIPT_MODULES,
+    APP_STYLE_FILES,
     CATEGORY_LABELS,
     CATEGORY_ORDER,
     EN_BUG_CHECKLIST,
@@ -40,6 +42,7 @@ from .helpers import (
     _quiz_html,
     _svg_icon,
     load_app_script,
+    load_app_style,
     sanitize_url,
 )
 from .japanese_panel import (
@@ -64,6 +67,8 @@ from .today_review import (
 )
 
 __all__ = [
+    "APP_SCRIPT_MODULES",
+    "APP_STYLE_FILES",
     "CATEGORY_LABELS",
     "CATEGORY_ORDER",
     "DAILY_TASKS",
@@ -117,6 +122,7 @@ __all__ = [
     "build_daily_tasks",
     "jp_phonetics_target_slots",
     "load_app_script",
+    "load_app_style",
     "resolve_external_tasks",
     "sanitize_url",
 ]

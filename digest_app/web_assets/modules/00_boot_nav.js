@@ -27,7 +27,7 @@
         document.documentElement.dataset.theme = next;
       }
       if (metaThemeColorEl && typeof metaThemeColorEl.setAttribute === "function") {
-        metaThemeColorEl.setAttribute("content", next === "dark" ? "#111215" : "#f7f8f9");
+        metaThemeColorEl.setAttribute("content", next === "dark" ? "#111318" : "#ffffff");
       }
       if (themeToggleBtn) {
         themeToggleBtn.setAttribute("aria-pressed", next === "dark" ? "true" : "false");
@@ -129,6 +129,7 @@
       pauseAllAudioElements(target);
       if (typeof clearJpPlaybackUI === "function") clearJpPlaybackUI();
       if (typeof stopInterviewPromptAudio === "function") stopInterviewPromptAudio();
+      if (typeof stopActiveJpShadowRecording === "function") stopActiveJpShadowRecording();
     }, true);
     function isJpDrillVisible() {
       if (document.visibilityState !== "visible") return false;
@@ -164,6 +165,7 @@
       });
       if (group === "japanese") {
         if (changed && typeof clearJpPlaybackUI === "function") clearJpPlaybackUI();
+        if (changed && typeof stopActiveJpShadowRecording === "function") stopActiveJpShadowRecording();
         syncJpDrillVisibilityState();
       }
       if ((document.body.dataset.activeTab || "") === group) {
@@ -189,6 +191,7 @@
       });
       if (prevTab && prevTab !== name && (prevTab === "japanese" || prevTab === "english")) {
         if (typeof clearJpPlaybackUI === "function") clearJpPlaybackUI();
+        if (typeof stopActiveJpShadowRecording === "function") stopActiveJpShadowRecording();
       }
       if (subtabKey) activateSubtab(name, subtabKey);
       syncSidebarActive(name, subtabKey);

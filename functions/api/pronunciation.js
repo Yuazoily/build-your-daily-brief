@@ -399,6 +399,81 @@ async function callTextCoach({ env, colo, promptText, timeoutMs }) {
   throw new Error("口语内容批改服务暂时不可用");
 }
 
+function normalizeJpPhoneticsFeedback(raw) {
+  const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const issues = Array.isArray(obj.issues)
+    ? obj.issues
+        .filter((item) => item && typeof item === "object")
+        .map((item) => ({
+          category: String(item.category || "发音").trim().slice(0, 24),
+          target: String(item.target || "").trim().slice(0, 80),
+          heard: String(item.heard || "").trim().slice(0, 80),
+          tip_cn: String(item.tip_cn || "").trim().slice(0, 220),
+        }))
+        .filter((item) => item.target || item.tip_cn)
+        .slice(0, 6)
+    : [];
+  return {
+    long_vowel_cn: String(obj.long_vowel_cn || "").trim(),
+    sokuon_cn: String(obj.sokuon_cn || "").trim(),
+    dakuten_cn: String(obj.dakuten_cn || "").trim(),
+    pitch_cn: String(obj.pitch_cn || "").trim(),
+    clarity_cn: String(obj.clarity_cn || "").trim(),
+    issues,
+  };
+}
+
+function normalizeJpMatchText(str) {
+  return String(str || "")
+    .trim()
+    .replace(/[\s\u3000、。！？,.!?;:「」『』（）()・ー〜~]+/g, "");
+}
+
+export function scoreJpShadowingText(referenceText, recognizedText) {
+  const ref = normalizeJpMatchText(referenceText);
+  const hyp = normalizeJpMatchText(recognizedText);
+  if (!ref || !hyp) {
+    return { accuracy: 0, fluency: 0, completeness: 0, pronunciation: 0 };
+  }
+  const dist = levenshtein(ref, hyp);
+  const maxLen = Math.max(ref.length, hyp.length);
+  const sim = Math.max(0, 1 - dist / maxLen);
+  const completeness = roundScore(Math.min(1, hyp.length / ref.length) * sim * 100);
+  const accuracy = roundScore(sim * 100);
+  const fluency = roundScore(completeness * 0.5 + accuracy * 0.5);
+  const pronunciation = roundScore(accuracy * 0.6 + completeness * 0.4);
+  return { accuracy, fluency, completeness, pronunciation };
+}
+
+function buildGeminiJpShadowingPrompt(referenceText, referenceKana) {
+  return [
+    "You are an encouraging, accurate Japanese phonetics and shadowing coach for a Japanese learner.",
+    `Reference Japanese sentence: "${referenceText}"`,
+    referenceKana ? `Reference kana reading: "${referenceKana}"` : "",
+    "Listen closely to the learner's audio recording and diagnose mora-level Japanese pronunciation issues, paying special attention to:",
+    "1. 長音 (long vowels vs short vowels, e.g. おばあさん vs おばさん, こうこう vs ここ)",
+    "2. 促音 (geminate / small っ stop-beat timing, e.g. きって vs きて)",
+    "3. 濁音・半濁音 (voiced vs unvoiced vs p-sounds, e.g. か/が, た/だ, ば/ぱ)",
+    "4. イントネーション・アクセント (pitch accent & sentence-final intonation)",
+    "5. 明瞭度 (clarity, speaking rhythm, pauses, and completeness)",
+    "Return ONLY valid JSON with:",
+    '- "recognizedText": faithful verbatim Japanese transcription of what the speaker actually said',
+    '- "recognizedKana": hiragana/katakana reading of what the speaker actually said',
+    '- "scores": { "accuracy": 0-100, "fluency": 0-100, "completeness": 0-100, "pronunciation": 0-100 }',
+    '- "delivery_tip_cn": 1-2 concise Chinese sentences summarizing the single highest-impact fix',
+    '- "jp_phonetics_feedback": {',
+    '    "long_vowel_cn": string (brief Chinese note on long vowel length; say "表现稳定" if no issue),',
+    '    "sokuon_cn": string (brief Chinese note on small っ timing; say "表现稳定" or "本句无促音重点" if none),',
+    '    "dakuten_cn": string (brief Chinese note on voiced/unvoiced/p-sounds),',
+    '    "pitch_cn": string (brief Chinese note on pitch accent & intonation),',
+    '    "clarity_cn": string (brief Chinese note on clarity, mora rhythm, and pauses),',
+    '    "issues": array of up to 6 { "category": "长音"|"促音"|"浊音"|"语调"|"清晰度"|"漏读/错读", "target": string, "heard": string, "tip_cn": string }',
+    "  }",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 function buildGeminiScriptedPrompt(referenceText) {
   return [
     "You are an expert 2026 TOEFL iBT Listen & Repeat pronunciation assessor.",
@@ -512,6 +587,7 @@ export async function onRequestPost(context) {
 
   let mode = "scripted";
   let referenceText = "";
+  let referenceKana = "";
   let questionEn = "";
   let clientTranscript = "";
   let transcriptOnly = false;
@@ -522,6 +598,7 @@ export async function onRequestPost(context) {
       const form = await request.formData();
       mode = String(form.get("mode") || "scripted").trim().toLowerCase();
       referenceText = String(form.get("reference_text") || "").trim();
+      referenceKana = String(form.get("reference_kana") || "").trim().slice(0, MAX_REFERENCE_CHARS);
       questionEn = String(form.get("question_en") || "").trim().slice(0, MAX_QUESTION_CHARS);
       clientTranscript = String(form.get("client_transcript") || "").trim().slice(0, MAX_TRANSCRIPT_CHARS);
       transcriptOnly = String(form.get("transcript_only") || "") === "1";
@@ -551,6 +628,7 @@ export async function onRequestPost(context) {
       const parsed = parsedBody.data;
       mode = String(parsed?.mode || "scripted").trim().toLowerCase();
       referenceText = String(parsed?.reference_text || "").trim();
+      referenceKana = String(parsed?.reference_kana || "").trim().slice(0, MAX_REFERENCE_CHARS);
       questionEn = String(parsed?.question_en || "").trim().slice(0, MAX_QUESTION_CHARS);
       clientTranscript = String(parsed?.client_transcript || "").trim().slice(0, MAX_TRANSCRIPT_CHARS);
       transcriptOnly = Boolean(parsed?.transcript_only);
@@ -589,16 +667,16 @@ export async function onRequestPost(context) {
     );
   }
 
-  if (mode !== "scripted" && mode !== "interview") {
+  if (mode !== "scripted" && mode !== "interview" && mode !== "jp_shadowing") {
     return jsonResponse(
-      { ok: false, error: "invalid_mode", message: "mode 仅支持 'scripted' 或 'interview'。" },
+      { ok: false, error: "invalid_mode", message: "mode 仅支持 'scripted'、'interview' 或 'jp_shadowing'。" },
       400
     );
   }
 
-  if (mode === "scripted" && !referenceText) {
+  if ((mode === "scripted" || mode === "jp_shadowing") && !referenceText) {
     return jsonResponse(
-      { ok: false, error: "missing_reference", message: "scripted 模式必须提供 reference_text。" },
+      { ok: false, error: "missing_reference", message: `${mode} 模式必须提供 reference_text。` },
       400
     );
   }
@@ -629,8 +707,8 @@ export async function onRequestPost(context) {
     }
   }
 
-  // Tier 1: Azure Speech (when configured and audio bytes present)
-  if (hasAzure && audioBytes !== null) {
+  // Tier 1: Azure Speech (English en-US only; skipped for Japanese shadowing)
+  if (hasAzure && audioBytes !== null && mode !== "jp_shadowing") {
     const assessmentConfig = {
       ReferenceText: mode === "scripted" ? referenceText : "",
       GradingSystem: "HundredMark",
@@ -720,14 +798,16 @@ export async function onRequestPost(context) {
     }
   }
 
-  // Tier 2: Gemini Native Multimodal Audio (Azure-free, zero new account needed)
+  // Tier 2: Gemini Native Multimodal Audio (primary for jp_shadowing; Azure-free for English)
   let geminiError = "";
   if (!transcriptOnly && canUseGeminiAudio && audioBytes !== null) {
     try {
       const promptText =
-        mode === "interview"
-          ? buildGeminiInterviewPrompt(questionEn)
-          : buildGeminiScriptedPrompt(referenceText);
+        mode === "jp_shadowing"
+          ? buildGeminiJpShadowingPrompt(referenceText, referenceKana)
+          : mode === "interview"
+            ? buildGeminiInterviewPrompt(questionEn)
+            : buildGeminiScriptedPrompt(referenceText);
       const out = await callGeminiMultimodal({
         apiKey: geminiKey,
         promptText,
@@ -737,6 +817,32 @@ export async function onRequestPost(context) {
       const raw = out.data && typeof out.data === "object" ? out.data : {};
       const recognizedText = String(raw.recognizedText || clientTranscript || "").trim();
       const rawScores = raw.scores && typeof raw.scores === "object" ? raw.scores : {};
+      if (mode === "jp_shadowing") {
+        const fallbackJp = recognizedText
+          ? scoreJpShadowingText(referenceKana || referenceText, String(raw.recognizedKana || recognizedText))
+          : { accuracy: 0, fluency: 0, completeness: 0, pronunciation: 0 };
+        const jpScores = {
+          accuracy: roundScore(rawScores.accuracy ?? fallbackJp.accuracy),
+          fluency: roundScore(rawScores.fluency ?? fallbackJp.fluency),
+          completeness: roundScore(rawScores.completeness ?? fallbackJp.completeness),
+          pronunciation: roundScore(rawScores.pronunciation ?? fallbackJp.pronunciation),
+        };
+        return jsonResponse(
+          {
+            ok: true,
+            provider: "gemini_audio",
+            model: out.model,
+            mode: "jp_shadowing",
+            recognizedText,
+            recognizedKana: String(raw.recognizedKana || "").trim(),
+            scores: jpScores,
+            delivery_tip_cn: String(raw.delivery_tip_cn || "").trim(),
+            jp_phonetics_feedback: normalizeJpPhoneticsFeedback(raw.jp_phonetics_feedback),
+            words: [],
+          },
+          200
+        );
+      }
       const fallbackDiff = mode === "scripted" && recognizedText
         ? alignScriptedWords(referenceText, recognizedText)
         : null;
@@ -790,7 +896,7 @@ export async function onRequestPost(context) {
     try {
       const whisperOut = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
         audio: bytesToBase64(audioBytes),
-        language: "en",
+        language: mode === "jp_shadowing" ? "ja" : "en",
       });
       const text = String(
         typeof whisperOut === "string"
@@ -814,11 +920,32 @@ export async function onRequestPost(context) {
     const body422 = {
       ok: false,
       error: "transcript_required",
-      message: "当前地区/网络无法直接调用 Gemini 听音，请允许浏览器语音识别或手动核对转写文本后再提交评分。",
+      message:
+        mode === "jp_shadowing"
+          ? "当前环境暂无法直接调用 Gemini 日语听音评测（未配置 Key 或受限机房），已保留纯本地录音回听，可与原声反复对比。"
+          : "当前地区/网络无法直接调用 Gemini 听音，请允许浏览器语音识别或手动核对转写文本后再提交评分。",
     };
     if (asrError) body422.asr_error = asrError;
     if (geminiError) body422.gemini_error = geminiError;
     return jsonResponse(body422, 422);
+  }
+
+  if (mode === "jp_shadowing") {
+    const jpScores = scoreJpShadowingText(referenceText, recognizedText);
+    return jsonResponse(
+      {
+        ok: true,
+        provider: usedWhisper ? "cf_whisper" : "browser_asr_diff",
+        mode: "jp_shadowing",
+        recognizedText,
+        recognizedKana: "",
+        scores: jpScores,
+        delivery_tip_cn: "当前未评原声长音/促音/浊音/语调细节，仅按日语转写文本核对完整度；建议结合本地回放与原声对比。",
+        jp_phonetics_feedback: null,
+        words: [],
+      },
+      200
+    );
   }
 
   if (mode === "scripted") {

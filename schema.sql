@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS review_cards (
   card_type TEXT,
   sub_kind TEXT,
   reference_kana TEXT,
+  card_payload TEXT,
   fsrs_stability REAL NOT NULL DEFAULT 0,
   fsrs_difficulty REAL NOT NULL DEFAULT 0,
   fsrs_reps INTEGER NOT NULL DEFAULT 0,

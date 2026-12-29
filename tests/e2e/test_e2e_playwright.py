@@ -1384,3 +1384,358 @@ class PlaywrightE2ETests(unittest.TestCase):
                 }"""
             )
             self.assertLessEqual(split_mobile["srcBottom"], split_mobile["workTop"] + 2)
+
+    def test_toefl_profile_reset_and_nosync_sandbox(self) -> None:
+        with self._open_page(1440, 900) as page:
+            # Answer an English reading quiz question to populate the 14-day TOEFL profile
+            page.locator('.sidebar-subbtn[data-sidebar-tab="english"][data-sidebar-subtab="reading"]').click()
+            page.locator('.quiz-option[data-quiz-id="en_read"][data-q-index="0"]').first.click()
+            page.locator('.nav-button[data-tab="today"]').click()
+            self.assertNotEqual(page.locator("#toefl-overall-band").inner_text().strip(), "--")
+            self.assertTrue(
+                page.evaluate("() => Boolean(localStorage.getItem('db_en_profile_v1'))")
+            )
+
+            # Open weak drawer & perform two-step confirmation reset
+            drawer = page.locator("#toefl-weak-drawer")
+            drawer.locator("summary").click()
+            reset_btn = page.locator("#reset-toefl-profile-btn")
+            reset_btn.click()
+            self.assertIn("再次点击", reset_btn.inner_text())
+            reset_btn.click()
+            self.assertEqual(page.locator("#toefl-overall-band").inner_text().strip(), "--")
+            self.assertEqual(page.locator("#toefl-profile-meta").inner_text().strip(), "近 14 天做题数据汇总")
+            self.assertIn("已重置", page.locator("#reset-toefl-profile-status").inner_text())
+            leaked_keys = page.evaluate(
+                "() => Object.keys(localStorage).filter(k => k === 'db_en_profile_v1' || /^db_en_metrics_\\d{4}-\\d{2}-\\d{2}$/.test(k))"
+            )
+            self.assertEqual(leaked_keys, [])
+
+        # Verify ?nosync=1 sandbox mode displays pill and never writes db_en_metrics_*
+        with self._open_page(1440, 900, path="/?nosync=1") as page:
+            self.assertEqual(page.locator("#cloud-sync-pill").inner_text().strip(), "沙盒测试（不入云）")
+            page.locator('.sidebar-subbtn[data-sidebar-tab="english"][data-sidebar-subtab="reading"]').click()
+            page.locator('.quiz-option[data-quiz-id="en_read"][data-q-index="0"]').first.click()
+            metric_keys = page.evaluate(
+                "() => Object.keys(localStorage).filter(k => /^db_en_metrics_\\d{4}-\\d{2}-\\d{2}$/.test(k))"
+            )
+            self.assertEqual(metric_keys, [])
+
+    def test_interactive_atomic_review_cards(self) -> None:
+        legacy_cards = [
+            {
+                "id": "jp_vocab_legacy_1",
+                "kind": "jp",
+                "card_type": "atomic",
+                "sub_kind": "jp_vocab",
+                "prompt": "わたしの部屋の（　）に小さい本棚があります。",
+                "reference": "B 中",
+                "hint_note": "本棚在房间里，用「部屋の中に」；「上／下／前」表示具体方位，与句意不自然。",
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:00:00.000Z",
+            },
+            {
+                "id": "jp_drill_legacy_1",
+                "kind": "jp",
+                "card_type": "atomic",
+                "sub_kind": "jp_drill",
+                "prompt": "賑やか（热闹）\n请变出：过去肯定",
+                "reference": "賑やかでした",
+                "hint_note": "な形：否定じゃありません / 过去でした / 过否じゃありませんでした",
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:01:00.000Z",
+            },
+            {
+                "id": "jp_cloze_new_1",
+                "kind": "jp",
+                "card_type": "atomic",
+                "sub_kind": "jp_cloze",
+                "prompt": "図書館（___）日本語（___）勉強します。",
+                "reference": "図書館で日本語を勉強します。",
+                "hint_note": "で表示动作场所；を表示宾语",
+                "card_payload": {
+                    "type": "cloze",
+                    "segments": ["図書館", "日本語", "勉強します。"],
+                    "slots": [
+                        {"options": ["で", "に", "へ"], "answer": "で"},
+                        {"options": ["を", "が", "は"], "answer": "を"},
+                    ],
+                },
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:02:00.000Z",
+            },
+            {
+                "id": "jp_builder_new_1",
+                "kind": "jp",
+                "card_type": "atomic",
+                "sub_kind": "jp_builder",
+                "prompt": "每天在图书馆看书。\n词块：毎日 / 図書館で / 本を / 読みます",
+                "reference": "毎日図書館で本を読みます。",
+                "hint_note": "时间+地点+宾语+动词",
+                "card_payload": {
+                    "type": "jp_builder",
+                    "prefix_jp": "",
+                    "suffix_jp": "。",
+                    "chunks": ["毎日", "図書館で", "本を", "読みます"],
+                    "accepted_orders": [],
+                    "swappable_groups": [],
+                    "star_index": 2,
+                    "cn_prompt": "每天在图书馆看书。",
+                },
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:03:00.000Z",
+            },
+            {
+                "id": "en_builder_new_1",
+                "kind": "en",
+                "card_type": "atomic",
+                "sub_kind": "en_builder",
+                "prompt": "Make a sentence.\n词块：She / books / reads / every day / quickly",
+                "reference": "She reads books every day.",
+                "hint_note": "多余干扰词：quickly",
+                "card_payload": {
+                    "type": "en_builder",
+                    "context": "Make a sentence.",
+                    "prefix": "",
+                    "suffix": ".",
+                    "chunks": ["She", "reads", "books", "every day", "quickly"],
+                    "distractor": "quickly",
+                    "answer": "She reads books every day.",
+                    "accepted": ["She reads books every day."],
+                },
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:04:00.000Z",
+            },
+            {
+                "id": "en_cw_new_1",
+                "kind": "en",
+                "card_type": "atomic",
+                "sub_kind": "en_cw",
+                "prompt": "The team dev___ a new plan yesterday.",
+                "reference": "developed",
+                "hint_note": "补全单词错词",
+                "card_payload": {
+                    "type": "cw",
+                    "sentence": "The team dev___ a new plan yesterday.",
+                    "prefix": "dev",
+                    "answer": "eloped",
+                    "full_word": "developed",
+                },
+                "completed_date": DEMO_DATE,
+                "next_review_date": DEMO_DATE,
+                "interval_days": 1,
+                "passed_count": 0,
+                "archived": False,
+                "updated_at": "2026-12-21T08:05:00.000Z",
+            },
+        ]
+
+        for vp_name, width, height in (("desktop", 1440, 900), ("mobile", 390, 844)):
+            with self.subTest(viewport=vp_name):
+                with self._open_page(width=width, height=height) as page:
+                    if vp_name == "desktop":
+                        # 1) Newly ingested jp_vocab miss stores clean reference (no "B " prefix) and card_payload
+                        page.locator('.nav-button[data-tab="japanese"]').click()
+                        jp_v_card = page.locator('[data-quiz-card="jp_voca-0"]')
+                        jp_v_opts = jp_v_card.locator(".quiz-option")
+                        wrong_idx = next(
+                            i for i in range(jp_v_opts.count())
+                            if str(i) != (jp_v_opts.nth(i).get_attribute("data-correct-index") or "0")
+                        )
+                        jp_v_opts.nth(wrong_idx).click()
+                        new_vocab_card = page.evaluate(
+                            "(dt) => JSON.parse(localStorage.getItem('db_study_history_v1') || '[]').find(c => c.id === `jp_vocab_${dt}_0`)",
+                            DEMO_DATE,
+                        )
+                        self.assertIsNotNone(new_vocab_card)
+                        self.assertNotRegex(new_vocab_card["reference"], r"^[A-D]\s+")
+                        self.assertEqual(new_vocab_card["card_payload"]["type"], "mcq")
+                        self.assertGreaterEqual(len(new_vocab_card["card_payload"]["options"]), 2)
+
+                    page.evaluate(
+                        "(cards) => { const cur = JSON.parse(localStorage.getItem('db_study_history_v1') || '[]'); localStorage.setItem('db_study_history_v1', JSON.stringify(cur.concat(cards))); }",
+                        legacy_cards,
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.locator('.nav-button[data-tab="review"]').click()
+                    self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:interactive-atomic-review")
+
+                    if vp_name == "desktop":
+                        # 2) Legacy jp_vocab recovers 4 clickable options (上/中/下/前), cleans "B 中" -> "中", and grades
+                        leg_vocab = page.locator('.review-card[data-review-id="jp_vocab_legacy_1"]')
+                        self.assertEqual(leg_vocab.locator(".quiz-option").count(), 4)
+                        leg_vocab_texts = [
+                            leg_vocab.locator(".quiz-option").nth(i).locator("span:last-child").inner_text().strip()
+                            for i in range(4)
+                        ]
+                        self.assertEqual(set(leg_vocab_texts), {"上", "中", "下", "前"})
+                        self.assertTrue(leg_vocab.locator(".atomic-answer-box").is_hidden())
+                        leg_vocab.locator(".quiz-option", has_text="中").click()
+                        self.assertTrue(leg_vocab.locator(".atomic-answer-box").is_visible())
+                        self.assertEqual(leg_vocab.locator(".atomic-answer-box .ref-text").inner_text().strip(), "中")
+                        self.assertIn("is-recommended", leg_vocab.locator('[data-fsrs-rating="3"]').get_attribute("class") or "")
+
+                        # 3) Legacy jp_drill recovers 4 choices from JP_ADJ_BANK and supports blind typing mode
+                        leg_drill = page.locator('.review-card[data-review-id="jp_drill_legacy_1"]')
+                        self.assertEqual(leg_drill.locator(".drill-choice").count(), 4)
+                        leg_drill.locator(".atomic-mode-toggle").click()
+                        leg_drill.locator(".atomic-text-input").fill("賑やかでした")
+                        leg_drill.locator(".atomic-check-btn").click()
+                        self.assertTrue(leg_drill.locator(".atomic-answer-box").is_visible())
+                        self.assertIn("is-correct", leg_drill.locator(".atomic-verdict").get_attribute("class") or "")
+
+                        # 4) jp_cloze pills interactive grading
+                        cloze_card = page.locator('.review-card[data-review-id="jp_cloze_new_1"]')
+                        cloze_card.locator(".cloze-slot-group").nth(0).locator(".cloze-pill", has_text="で").click()
+                        cloze_card.locator(".cloze-slot-group").nth(1).locator(".cloze-pill", has_text="を").click()
+                        self.assertTrue(cloze_card.locator(".atomic-answer-box").is_visible())
+                        self.assertIn("is-correct", cloze_card.locator(".atomic-verdict").get_attribute("class") or "")
+
+                        # 5) jp_builder chip ordering & grading
+                        jp_b = page.locator('.review-card[data-review-id="jp_builder_new_1"]')
+                        for chunk in ("毎日", "図書館で", "本を", "読みます"):
+                            jp_b.locator(".atomic-builder-pool .builder-chip", has_text=chunk).click()
+                        jp_b.locator(".atomic-check-btn").click()
+                        self.assertTrue(jp_b.locator(".atomic-answer-box").is_visible())
+                        self.assertIn("is-correct", jp_b.locator(".atomic-verdict").get_attribute("class") or "")
+
+                        # 6) en_builder chip ordering with distractor & grading
+                        en_b = page.locator('.review-card[data-review-id="en_builder_new_1"]')
+                        for chunk in ("She", "reads", "books", "every day"):
+                            en_b.locator(".atomic-builder-pool .builder-chip", has_text=chunk).click()
+                        en_b.locator(".atomic-check-btn").click()
+                        self.assertTrue(en_b.locator(".atomic-answer-box").is_visible())
+                        self.assertIn("is-correct", en_b.locator(".atomic-verdict").get_attribute("class") or "")
+
+                        # 7) en_cw inline spelling input accepts suffix or full word
+                        cw_card = page.locator('.review-card[data-review-id="en_cw_new_1"]')
+                        cw_card.locator(".cw-review-input").fill("eloped")
+                        cw_card.locator(".atomic-check-btn").click()
+                        self.assertTrue(cw_card.locator(".atomic-answer-box").is_visible())
+                        self.assertIn("is-correct", cw_card.locator(".atomic-verdict").get_attribute("class") or "")
+
+                        # 8) Switching filter tabs preserves answered state
+                        page.locator('[data-review-filter="en_atomic"]').click()
+                        page.locator('[data-review-filter="jp_atomic"]').click()
+                        self.assertTrue(
+                            page.locator('.review-card[data-review-id="jp_vocab_legacy_1"] .atomic-answer-box').is_visible()
+                        )
+
+    def test_japanese_shadowing_ui_and_graceful_degradation(self) -> None:
+        # 1) Degraded state when MediaRecorder is unavailable
+        with self._open_page(width=1440, height=900) as page:
+            page.add_init_script("Object.defineProperty(window, 'MediaRecorder', { value: undefined, configurable: true });")
+            page.reload(wait_until="networkidle")
+            page.locator('.nav-button[data-tab="japanese"]').click()
+            page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
+            page.locator("#jp-start-blind").click()
+            support_note = page.locator('#jp-step-blind [data-jp-shadow-support-note]')
+            self.assertTrue(support_note.is_visible())
+            self.assertIn("不支持录音", support_note.inner_text())
+            self.assertTrue(page.locator('[data-jp-shadow-rec="tr_0"]').is_disabled())
+
+        # 2) Mocked MediaRecorder recording, playback, compare mutual exclusion, and demo downgrade (desktop + mobile)
+        mock_recorder_js = """
+        window.__mockJpStreamStopped = 0;
+        navigator.mediaDevices = navigator.mediaDevices || {};
+        navigator.mediaDevices.getUserMedia = async () => ({
+          getTracks: () => [{ stop: () => { window.__mockJpStreamStopped += 1; } }],
+        });
+        window.MediaRecorder = class MockMediaRecorder {
+          constructor(stream) {
+            this.stream = stream;
+            this.mimeType = 'audio/webm';
+            this.ondataavailable = null;
+            this.onstop = null;
+          }
+          start() {
+            this.state = 'recording';
+          }
+          stop() {
+            this.state = 'inactive';
+            if (this.ondataavailable) {
+              this.ondataavailable({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' }) });
+            }
+            if (this.onstop) this.onstop();
+          }
+        };
+        """
+        for vp_name, width, height in (("desktop", 1440, 900), ("mobile", 390, 844)):
+            with self.subTest(viewport=vp_name):
+                with self._open_page(width=width, height=height) as page:
+                    page.add_init_script(mock_recorder_js)
+                    page.reload(wait_until="networkidle")
+                    page.locator('.nav-button[data-tab="japanese"]').click()
+
+                    # Dialogue line shadowing button exists if dialogue panel is rendered
+                    page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_listen"]').click()
+                    dlg_reveal = page.locator("#jp-dialogue-reveal")
+                    if dlg_reveal.count() > 0:
+                        dlg_reveal.locator("summary").click()
+                        self.assertTrue(page.locator('[data-jp-shadow-rec="dlg_0"]').is_visible())
+                        self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:jp-shadow-dialogue")
+
+                    # Translation example sentence shadowing full loop
+                    page.locator('[data-subtab-group="japanese"][data-subtab-key="jp_output"]').click()
+                    page.locator("#jp-start-blind").click()
+                    rec_btn = page.locator('[data-jp-shadow-rec="tr_0"]')
+                    self.assertTrue(rec_btn.is_visible())
+                    self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:jp-shadow-idle")
+
+                    rec_btn.click()
+                    page.locator('[data-jp-shadow-timer="tr_0"]').wait_for(state="visible", timeout=5000)
+                    self.assertIn("30.0s", page.locator('[data-jp-shadow-sec="tr_0"]').inner_text())
+                    self.assertIn("停止录音", rec_btn.inner_text())
+
+                    # Stop recording -> playback, compare, and AI eval controls appear cleanly
+                    rec_btn.click()
+                    playback = page.locator('[data-jp-shadow-playback="tr_0"]')
+                    compare_btn = page.locator('[data-jp-shadow-compare="tr_0"]')
+                    eval_btn = page.locator('[data-jp-shadow-eval="tr_0"]')
+                    playback.wait_for(state="visible", timeout=5000)
+                    self.assertTrue(compare_btn.is_visible())
+                    self.assertTrue(eval_btn.is_visible())
+                    self.assertGreaterEqual(page.evaluate("() => window.__mockJpStreamStopped"), 1)
+                    self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:jp-shadow-recorded")
+
+                    # Clicking 对比原声 pauses any active <audio> playback (single-audio mutual exclusion)
+                    page.evaluate("""() => {
+                      const a = document.querySelector('[data-jp-shadow-playback="tr_0"]');
+                      window.__pausedCalled = false;
+                      Object.defineProperty(a, 'paused', { get: () => false, configurable: true });
+                      a.pause = () => { window.__pausedCalled = true; };
+                    }""")
+                    compare_btn.click()
+                    self.assertTrue(page.evaluate("() => window.__pausedCalled"))
+
+                    # Demo mode AI 诊错 gracefully keeps local playback & compare visible
+                    eval_btn.click()
+                    result_box = page.locator('[data-jp-shadow-result="tr_0"]')
+                    page.wait_for_function(
+                        "() => (document.querySelector('[data-jp-shadow-result=\"tr_0\"]')?.textContent || '').includes('演示模式')",
+                        timeout=5000,
+                    )
+                    self.assertTrue(result_box.is_visible())
+                    self.assertTrue(playback.is_visible())
+                    self.assertTrue(compare_btn.is_visible())
+                    self._assert_no_overflow_or_nav_clipping(page, f"{vp_name}:jp-shadow-result")

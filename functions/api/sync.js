@@ -29,7 +29,8 @@ const DAILY_KINDS = [
 ];
 const NEWS_STATE_DATE = "0000-00-00";
 const NEWS_STATE_KIND = "news_state";
-const ALLOWED_DAILY_KINDS = new Set([...DAILY_KINDS, NEWS_STATE_KIND]);
+const EN_METRICS_META_KIND = "en_metrics_meta";
+const ALLOWED_DAILY_KINDS = new Set([...DAILY_KINDS, NEWS_STATE_KIND, EN_METRICS_META_KIND]);
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS daily_progress (
@@ -67,6 +68,7 @@ const SCHEMA_STATEMENTS = [
     card_type TEXT,
     sub_kind TEXT,
     reference_kana TEXT,
+    card_payload TEXT,
     fsrs_stability REAL NOT NULL DEFAULT 0,
     fsrs_difficulty REAL NOT NULL DEFAULT 0,
     fsrs_reps INTEGER NOT NULL DEFAULT 0,
@@ -93,6 +95,7 @@ const REVIEW_CARD_MIGRATIONS = [
   { col: "card_type", sql: "ALTER TABLE review_cards ADD COLUMN card_type TEXT" },
   { col: "sub_kind", sql: "ALTER TABLE review_cards ADD COLUMN sub_kind TEXT" },
   { col: "reference_kana", sql: "ALTER TABLE review_cards ADD COLUMN reference_kana TEXT" },
+  { col: "card_payload", sql: "ALTER TABLE review_cards ADD COLUMN card_payload TEXT" },
 ];
 
 // Ephemeral per-day practice rows safe to prune after retention window; never includes tasks, en_metrics, jp_metrics, or news_state.
@@ -153,6 +156,38 @@ function safeParseObject(raw) {
     return isPlainObject(parsed) ? parsed : {};
   } catch (_) {
     return {};
+  }
+}
+
+function serializeCardPayload(raw) {
+  let obj = null;
+  if (isPlainObject(raw)) {
+    obj = raw;
+  } else if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (isPlainObject(parsed)) obj = parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+  if (!obj) return null;
+  try {
+    const serialized = JSON.stringify(obj);
+    return serialized.length <= 4000 ? serialized : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function parseCardPayload(raw) {
+  if (isPlainObject(raw)) return raw;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return isPlainObject(parsed) ? parsed : null;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -296,6 +331,7 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
   const rawSubKind = String(card?.sub_kind || "").trim().slice(0, 32);
   const subKind = rawSubKind || null;
   const referenceKana = String(card?.reference_kana || "").trim().slice(0, 1500) || null;
+  const cardPayload = serializeCardPayload(card?.card_payload);
   const rawStab = Number(card?.fsrs_stability ?? 0);
   const fsrsStability = Number.isFinite(rawStab) && rawStab > 0 ? Math.min(3650, Math.round(rawStab * 100) / 100) : 0;
   const rawDiff = Number(card?.fsrs_difficulty ?? 0);
@@ -315,9 +351,9 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
         user_id, id, kind, source_date, prompt, reference, hint_note,
         user_draft, completed_date, next_review_date, interval_days,
         passed_count, archived, japanese_week, japanese_level, writing_mode, scenario_text,
-        card_type, sub_kind, reference_kana,
+        card_type, sub_kind, reference_kana, card_payload,
         fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       USER_ID,
@@ -340,6 +376,7 @@ function prepareUpsertReviewCardStmt(db, card, nowIso) {
       cardType,
       subKind,
       referenceKana,
+      cardPayload,
       fsrsStability,
       fsrsDifficulty,
       fsrsReps,
@@ -360,7 +397,7 @@ async function upsertReviewCard(db, card, nowIso) {
       `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
               completed_date, next_review_date, interval_days, passed_count, archived,
               japanese_week, japanese_level, writing_mode, scenario_text,
-              card_type, sub_kind, reference_kana,
+              card_type, sub_kind, reference_kana, card_payload,
               fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
        FROM review_cards
        WHERE user_id = ? AND id = ?`
@@ -424,6 +461,8 @@ function formatReviewCardRow(row) {
   if (row.card_type === "atomic" || row.card_type === "writing") out.card_type = String(row.card_type);
   if (row.sub_kind) out.sub_kind = String(row.sub_kind);
   if (row.reference_kana) out.reference_kana = String(row.reference_kana);
+  const parsedPayload = parseCardPayload(row.card_payload);
+  if (parsedPayload) out.card_payload = parsedPayload;
   return out;
 }
 
@@ -498,6 +537,12 @@ export async function onRequestGet(context) {
       )
       .bind(USER_ID, NEWS_STATE_DATE, NEWS_STATE_KIND)
       .first();
+    const enMetricsMetaPromise = db
+      .prepare(
+        "SELECT payload FROM daily_progress WHERE user_id = ? AND study_date = ? AND kind = ?"
+      )
+      .bind(USER_ID, NEWS_STATE_DATE, EN_METRICS_META_KIND)
+      .first();
 
     let history = [];
     let archivedTotal = 0;
@@ -510,18 +555,19 @@ export async function onRequestGet(context) {
         .reverse();
 
     if (includeArchived) {
-      const [dailyRes, streakRes, metricsRes, jpMetricsRes, newsStateRow, cardsRes] = await Promise.all([
+      const [dailyRes, streakRes, metricsRes, jpMetricsRes, newsStateRow, enMetricsMetaRow, cardsRes] = await Promise.all([
         dailyPromise,
         streakPromise,
         metricsPromise,
         jpMetricsPromise,
         newsStatePromise,
+        enMetricsMetaPromise,
         db
           .prepare(
             `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                     completed_date, next_review_date, interval_days, passed_count, archived,
                     japanese_week, japanese_level, writing_mode, scenario_text,
-                    card_type, sub_kind, reference_kana,
+                    card_type, sub_kind, reference_kana, card_payload,
                     fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
              FROM review_cards
              WHERE user_id = ?
@@ -551,6 +597,7 @@ export async function onRequestGet(context) {
         streak_dates: streakDates,
         recent_en_metrics: formatRecentMetrics(metricsRes),
         recent_jp_metrics: formatRecentMetrics(jpMetricsRes),
+        en_metrics_reset_at: String(safeParseObject(enMetricsMetaRow?.payload)?.reset_at || ""),
         news_state: safeParseObject(newsStateRow?.payload),
         history,
         archived_total: archivedTotal,
@@ -558,18 +605,19 @@ export async function onRequestGet(context) {
       });
     }
 
-    const [dailyRes, streakRes, metricsRes, jpMetricsRes, newsStateRow, activeRes, recentArchivedRes, countRow] = await Promise.all([
+    const [dailyRes, streakRes, metricsRes, jpMetricsRes, newsStateRow, enMetricsMetaRow, activeRes, recentArchivedRes, countRow] = await Promise.all([
       dailyPromise,
       streakPromise,
       metricsPromise,
       jpMetricsPromise,
       newsStatePromise,
+      enMetricsMetaPromise,
       db
         .prepare(
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
                   japanese_week, japanese_level, writing_mode, scenario_text,
-                  card_type, sub_kind, reference_kana,
+                  card_type, sub_kind, reference_kana, card_payload,
                   fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 0
@@ -582,7 +630,7 @@ export async function onRequestGet(context) {
           `SELECT id, kind, source_date, prompt, reference, hint_note, user_draft,
                   completed_date, next_review_date, interval_days, passed_count, archived,
                   japanese_week, japanese_level, writing_mode, scenario_text,
-                  card_type, sub_kind, reference_kana,
+                  card_type, sub_kind, reference_kana, card_payload,
                   fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, last_review_date, updated_at
            FROM review_cards
            WHERE user_id = ? AND archived = 1
@@ -622,6 +670,7 @@ export async function onRequestGet(context) {
       streak_dates: streakDates,
       recent_en_metrics: formatRecentMetrics(metricsRes),
       recent_jp_metrics: formatRecentMetrics(jpMetricsRes),
+      en_metrics_reset_at: String(safeParseObject(enMetricsMetaRow?.payload)?.reset_at || ""),
       news_state: safeParseObject(newsStateRow?.payload),
       history,
       archived_total: archivedTotal,
@@ -687,6 +736,20 @@ export async function onRequestPost(context) {
       }
       const merged = await upsertDailyPatch(db, date, kind, patch, nowIso);
       return jsonResponse({ ok: true, kind, merged });
+    }
+
+    if (action === "reset_en_metrics") {
+      await db
+        .prepare("DELETE FROM daily_progress WHERE user_id = ? AND kind = 'en_metrics'")
+        .bind(USER_ID)
+        .run();
+      await db
+        .prepare(
+          "INSERT OR REPLACE INTO daily_progress (user_id, study_date, kind, payload, updated_at) VALUES (?, ?, ?, ?, ?)"
+        )
+        .bind(USER_ID, NEWS_STATE_DATE, EN_METRICS_META_KIND, JSON.stringify({ reset_at: nowIso }), nowIso)
+        .run();
+      return jsonResponse({ ok: true, en_metrics_reset_at: nowIso });
     }
 
     if (action === "set_streak_date") {
