@@ -79,7 +79,7 @@
 
 1. 点击右上角 **[`Use this template` → `Create a new repository`](https://github.com/Yuazoily/build-your-daily-brief/generate)**（建议选 `Private` 私有仓库）。
 2. （可选）打开在线演示里的 **「配置向导（Studio）」**，勾选你想学的科目、考试预设、主题和新闻分类，下载生成的 `brief.config.yaml` 覆盖仓库根目录文件。
-3. 照着 [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md)（内含 **GitHub 学生权益包免费领域名/Pro、免费 AI 额度、自定义域名绑定、手机添加桌面 App 与常见问题**）开启 GitHub Pages 并填入 1 个 AI Key，手动点一次运行即可上线！
+3. 照着 [**DEPLOY_GUIDE.md**](./DEPLOY_GUIDE.md)（内含 **GitHub 学生权益包免费域名 + Pro、免费 AI 额度、自定义域名绑定、手机添加桌面 App 与常见问题**）开启 GitHub Pages 并填入 1 个 AI Key，手动点一次运行即可上线！
 
 ### 本地预览 / 开发
 
