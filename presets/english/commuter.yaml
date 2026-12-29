@@ -1,0 +1,33 @@
+id: commuter
+name: "Workplace & Tech English"
+name_zh: "职场与技术英语精进"
+level: "B1-B2"
+score_scale:
+  enabled: false
+  label: "Fluency Track"
+  min: 0.0
+  max: 100.0
+  target: "Daily consistency"
+learner_persona: "a working professional or developer building practical English fluency in 15 minutes a day"
+reading:
+  style_hint: "concise engineering, product, or workplace communication article with practical takeaways"
+  question_focus: "core takeaway, implied tone, and reusable verb-noun workplace chunks"
+  default_word_count: "140-190"
+listening:
+  style_hint: "crisp 2-minute standup, project review, or tech briefing dialogue"
+  accent_mix:
+    - "en-US"
+    - "en-GB"
+writing:
+  task_types:
+    - "write_email"
+  rubric_label: "Practical Workplace Writing"
+  rubric_focus: "clarity, directness, polite tone, and concise action-oriented phrasing"
+speaking:
+  enabled_by_default: false
+  style_hint: "optional meeting-phrase shadowing drills"
+task_labels:
+  en_reading: "短文精读 + 词块补全"
+  en_listen: "通勤短听力"
+  en_output: "实用拼句 + 邮件表达"
+  en_speaking: "跟读练耳（可选）"

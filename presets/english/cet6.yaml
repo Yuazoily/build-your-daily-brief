@@ -1,0 +1,34 @@
+id: cet6
+name: "CET-6"
+name_zh: "大学英语六级"
+level: "B2"
+score_scale:
+  enabled: true
+  label: "CET-6 0–710"
+  min: 0.0
+  max: 710.0
+  target: "550+"
+learner_persona: "a university student preparing for China's CET-6 exam (target 550+)"
+reading:
+  style_hint: "accessible B2 academic and social-issues article with clear topic sentences"
+  question_focus: "key details, vocabulary in context, paraphrase recognition, and paragraph gist"
+  default_word_count: "180-230"
+listening:
+  style_hint: "campus conversation, short report, or accessible public lecture"
+  accent_mix:
+    - "en-US"
+    - "en-GB"
+writing:
+  task_types:
+    - "academic_discussion"
+    - "write_email"
+  rubric_label: "CET-6 写作与翻译"
+  rubric_focus: "clear three-paragraph structure, idiomatic phrase usage, and accurate tense/agreement"
+speaking:
+  enabled_by_default: true
+  style_hint: "short read-aloud rhythm drills and everyday opinion interview prompts"
+task_labels:
+  en_reading: "六级阅读 + 词汇补全"
+  en_listen: "六级听力精练"
+  en_output: "连词成句 + 翻译写作"
+  en_speaking: "口语跟读 / 观点对答"

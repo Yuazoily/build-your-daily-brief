@@ -1,0 +1,29 @@
+id: english-only
+name: "IELTS English-Only Prep"
+name_zh: "雅思英语单语冲刺"
+description: "Drops Japanese cleanly so Today, navigation, AI generation, and audio focus 100% on IELTS Academic + bilingual reading."
+description_zh: "干净关闭日语模块，首页进度、导航栏与每日自动出题 100% 聚焦雅思学术类 + 双语资讯。"
+daily_minutes: 30
+patch:
+  site:
+    theme: "warm-study"
+  tracks:
+    english:
+      enabled: true
+      preset: "ielts"
+      daily_minutes: 30
+      modules:
+        reading: true
+        word_completion: true
+        listening: true
+        sentence_builder: true
+        writing: true
+        speaking: true
+        external_vocab: true
+    japanese:
+      enabled: false
+    review:
+      enabled: true
+    news:
+      enabled: true
+      max_items_per_category: 5

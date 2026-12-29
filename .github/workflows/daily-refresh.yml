@@ -8,15 +8,21 @@ on:
     branches:
       - main
     paths:
-      - "config.json"
-      - "schema.sql"
-      - "daily_brief.py"
-      - "digest_app/**"
+      - "brief.config.yaml"
+      - "presets/**"
+      - "engine/**"
+      - "web/**"
       - "functions/**"
   workflow_dispatch:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "daily-brief-refresh"
+  cancel-in-progress: true
 
 jobs:
   refresh-and-publish:
@@ -25,13 +31,16 @@ jobs:
     env:
       TZ: Asia/Shanghai
       BUILD_SHA: ${{ github.sha }}
-      # All secrets/variables below are optional until you finish DEPLOY_GUIDE.md.
-      # Without CLOUDFLARE_API_TOKEN, the build still completes and skips upload cleanly.
+      # LLM provider keys (set whichever matches your brief.config.yaml)
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      # Optional Tier 2 upgrade: Cloudflare Pages + D1 sync + live AI grading
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SITE_ACCESS_TOKEN: ${{ secrets.SITE_ACCESS_TOKEN }}
       CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
       LIVE_SITE_URL: ${{ vars.LIVE_SITE_URL }}
     steps:
@@ -42,9 +51,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: data/jp_drill_audio_cache
-          key: jp-drill-audio-v1-${{ hashFiles('digest_app/audio_gen.py') }}
+          key: jp-drill-audio-v2-${{ hashFiles('engine/audio.py') }}
           restore-keys: |
-            jp-drill-audio-v1-
+            jp-drill-audio-v2-
 
       - name: Cache SQLite state and today audio for fast push rebuilds
         uses: actions/cache@v4
@@ -55,7 +64,6 @@ jobs:
           key: daily-brief-state-v2-${{ github.run_id }}
           restore-keys: |
             daily-brief-state-v2-
-            daily-brief-db-
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -66,27 +74,46 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
-      - name: Install Wrangler CLI
-        run: npm install -g wrangler
-
-      - name: Install Python audio dependencies
+      - name: Install Python dependencies
         run: python -m pip install --quiet -r requirements.txt
 
-      - name: Refresh content and deploy to Cloudflare Pages
+      - name: Install frontend dependencies
+        run: npm --prefix web ci
+
+      - name: Refresh daily brief data & neural audio
         run: |
           EXTRA_ARGS=""
           if [ "${{ github.event_name }}" = "push" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --reuse-today"
+            EXTRA_ARGS="--reuse-today"
           fi
-          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "CLOUDFLARE_API_TOKEN not set; building locally without Pages upload (see DEPLOY_GUIDE.md)."
-            EXTRA_ARGS="$EXTRA_ARGS --local-only"
-          fi
-          python daily_brief.py refresh $EXTRA_ARGS --verbose
+          python brief.py refresh --out web/public $EXTRA_ARGS --verbose
 
-      - name: Ping heartbeat monitor (optional)
-        if: success() && env.HEARTBEAT_URL != ''
-        env:
-          HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
-        run: curl -fsS --max-time 10 --retry 2 "$HEARTBEAT_URL" >/dev/null || true
+      - name: Build static web app
+        run: npm --prefix web run build
+
+      # Tier 1 (Default): Zero-Cloudflare GitHub Pages auto-deploy
+      - name: Configure GitHub Pages
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+      - name: Deploy to GitHub Pages (Tier 1 default)
+        if: env.CLOUDFLARE_API_TOKEN == ''
+        uses: actions/deploy-pages@v4
+
+      # Tier 2 (Optional): Cloudflare Pages + D1 sync + Edge Functions
+      - name: Install Wrangler CLI
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npm install -g wrangler
+
+      - name: Deploy to Cloudflare Pages (Tier 2 full stack)
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: python brief.py publish --dist web/dist

@@ -1,0 +1,320 @@
+# Daily Brief v2 — Single Source of Truth
+# 改开关、换考试预设、增减新闻分类，全部只需改这一个文件。
+version: 2
+
+site:
+  title: "Daily Brief"
+  tagline: "零找资料、纯点击即用的每日语言精练与双语资讯"
+  theme: "paper-ink"   # paper-ink | warm-study | midnight | sakura-zen
+  locale: "zh-CN"
+
+tracks:
+  english:
+    enabled: true
+    preset: "toefl-2026"   # toefl-2026 | ielts | kaoyan | cet6 | commuter
+    daily_minutes: 25
+    modules:
+      reading: true
+      word_completion: true
+      listening: true
+      sentence_builder: true
+      writing: true
+      speaking: true
+      external_vocab: true
+    external_vocab:
+      label: "英语核心词汇 15 新词"
+      title: "英语核心词汇 15 新词"
+      desc: "完成每日核心词库背诵打卡后勾选此项。"
+    listening_sources:
+      - name: "TED-Ed (YouTube)"
+        url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsooa4yRKGN_zEE8iknghZA"
+        level: "B2"
+        minutes: 5
+        require_playable_audio: false
+        primary_eligible: false
+        media_type: "video"
+        captions: true
+        proxy_required: true
+        skip_shorts: true
+      - name: "Kurzgesagt – In a Nutshell (YouTube)"
+        url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCsXVk37bltHxD1rDPwtNM8Q"
+        level: "B2-C1"
+        minutes: 8
+        require_playable_audio: false
+        primary_eligible: false
+        media_type: "video"
+        captions: true
+        proxy_required: true
+        skip_shorts: true
+      - name: "The Economist (YouTube)"
+        url: "https://www.youtube.com/feeds/videos.xml?channel_id=UC0p5jTq6Xx_DosDFxVXnWaQ"
+        level: "B2-C1"
+        minutes: 6
+        require_playable_audio: false
+        primary_eligible: false
+        media_type: "video"
+        captions: true
+        proxy_required: true
+        skip_shorts: true
+      - name: "Vox (YouTube)"
+        url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCLXo7UDZvByw2ixzpQCufnA"
+        level: "B2"
+        minutes: 7
+        require_playable_audio: false
+        primary_eligible: false
+        media_type: "video"
+        captions: true
+        proxy_required: true
+        skip_shorts: true
+      - name: "SciShow (YouTube)"
+        url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCZYTClx2T1of7BRZ86-8fow"
+        level: "B2"
+        minutes: 6
+        require_playable_audio: false
+        primary_eligible: false
+        media_type: "video"
+        captions: true
+        proxy_required: true
+        skip_shorts: true
+      - name: "Breaking News English"
+        url: "https://breakingnewsenglish.com/rss.xml"
+        level: "B1"
+        minutes: 2
+        toefl_part: "短新闻精听"
+        primary_eligible: false
+        primary_fallback: true
+        require_playable_audio: true
+        has_transcript: true
+    reading_sources:
+      - name: "The Conversation"
+        url: "https://theconversation.com/global/articles.atom"
+        level: "B2-C1"
+      - name: "ScienceDaily"
+        url: "https://www.sciencedaily.com/rss/top.xml"
+        level: "B2-C1"
+      - name: "Smithsonian Magazine"
+        url: "https://www.smithsonianmag.com/rss/latest_articles/"
+        level: "B2"
+      - name: "CGTN Business"
+        url: "https://www.cgtn.com/subscribe/rss/section/business.xml"
+        level: "B2"
+      - name: "CGTN Culture"
+        url: "https://www.cgtn.com/subscribe/rss/section/culture.xml"
+        level: "B2"
+      - name: "TechCrunch"
+        url: "https://techcrunch.com/feed/"
+        level: "B2"
+
+  japanese:
+    enabled: true
+    preset: "jlpt-n5"      # jlpt-n5 | jlpt-n4 | jlpt-n3
+    week: 1                # 1-4 (only applies to jlpt-n5)
+    modules:
+      vocab_reading: true
+      grammar_builder: true
+      drill_translation: true
+      listening_phonetics: true
+      external_vocab: true
+    external_vocab:
+      label: "日语核心词汇 + 汉字巩固"
+      title: "日语核心词汇 + 汉字巩固"
+      desc: "完成每日日语基础词汇与汉字巩固后勾选此项。"
+
+  review:
+    enabled: true
+
+  news:
+    enabled: true
+    max_article_age_hours: 72
+    max_items_per_category: 5
+    market_ticker: true
+    categories:
+      - id: "ai-eng"
+        label: "AI与工程"
+        label_en: "AI & Engineering"
+      - id: "world-econ"
+        label: "全球与经济"
+        label_en: "World & Economy"
+      - id: "science"
+        label: "科学前沿"
+        label_en: "Science Frontier"
+      - id: "japan"
+        label: "日本动态"
+        label_en: "Japan Watch"
+    sources:
+      - name: "Hacker News Frontpage"
+        url: "https://hnrss.org/frontpage?points=100"
+        category: "ai-eng"
+        limit: 20
+      - name: "IEEE Spectrum"
+        url: "https://spectrum.ieee.org/feeds/feed.rss"
+        category: "ai-eng"
+        limit: 20
+      - name: "MIT Technology Review"
+        url: "https://www.technologyreview.com/feed/"
+        category: "ai-eng"
+        limit: 15
+      - name: "The Verge"
+        url: "https://www.theverge.com/rss/index.xml"
+        category: "ai-eng"
+        limit: 15
+        exclude_keywords:
+          - "deal"
+          - "deals"
+          - "off"
+          - "discount"
+          - "sale"
+          - "save $"
+          - "promo"
+          - "prime day"
+          - "black friday"
+          - "cyber monday"
+          - "coupon"
+          - "gift guide"
+          - "best buy"
+          - "amazon"
+      - name: "BBC World"
+        url: "https://feeds.bbci.co.uk/news/world/rss.xml"
+        category: "world-econ"
+        limit: 20
+        exclude_keywords:
+          - "divorce"
+          - "landslide"
+          - "earthquake"
+          - "flood"
+          - "wildfire"
+          - "celebrity"
+          - "murder"
+          - "shooting"
+          - "actor"
+          - "actress"
+          - "football"
+          - "soccer"
+          - "cricket"
+          - "tennis"
+          - "royal family"
+      - name: "CNBC Economy"
+        url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258"
+        category: "world-econ"
+        limit: 20
+        exclude_keywords:
+          - "wine"
+          - "winemaker"
+          - "weather"
+      - name: "The Conversation Global"
+        url: "https://theconversation.com/global/articles.atom"
+        category: "world-econ"
+        limit: 20
+      - name: "MarketWatch Top Stories"
+        url: "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+        category: "world-econ"
+        limit: 15
+      - name: "ScienceDaily Top Science"
+        url: "https://www.sciencedaily.com/rss/top/science.xml"
+        category: "science"
+        limit: 20
+      - name: "Quanta Magazine"
+        url: "https://www.quantamagazine.org/feed/"
+        category: "science"
+        limit: 15
+      - name: "Nature News"
+        url: "https://www.nature.com/nature.rss"
+        category: "science"
+        limit: 20
+      - name: "BBC Science & Environment"
+        url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
+        category: "science"
+        limit: 20
+      - name: "ITmedia AI+"
+        url: "https://rss.itmedia.co.jp/rss/2.0/aiplus.xml"
+        category: "japan"
+        limit: 20
+      - name: "CNET Japan"
+        url: "https://feeds.japan.cnet.com/rss/cnet/all.rdf"
+        category: "japan"
+        limit: 20
+      - name: "Nippon.com"
+        url: "https://www.nippon.com/en/feed/"
+        category: "japan"
+        limit: 15
+      - name: "BBC Asia"
+        url: "https://feeds.bbci.co.uk/news/world/asia/rss.xml"
+        category: "japan"
+        limit: 20
+        include_keywords:
+          - "japan"
+          - "japanese"
+          - "tokyo"
+          - "osaka"
+          - "kyoto"
+          - "korea"
+          - "taiwan"
+          - "asia"
+          - "china"
+          - "yen"
+          - "university"
+          - "tech"
+          - "chip"
+          - "semiconductor"
+          - "policy"
+        exclude_keywords:
+          - "divorce"
+          - "landslide"
+          - "earthquake"
+          - "flood"
+          - "celebrity"
+          - "murder"
+          - "actor"
+          - "actress"
+          - "cricket"
+      - name: "Tech in Asia"
+        url: "https://www.techinasia.com/feed"
+        category: "japan"
+        limit: 20
+        include_keywords:
+          - "japan"
+          - "japanese"
+          - "tokyo"
+          - "softbank"
+          - "rakuten"
+          - "sony"
+          - "ai"
+          - "chip"
+          - "semiconductor"
+          - "startup"
+          - "university"
+          - "korea"
+          - "taiwan"
+          - "tsmc"
+          - "singapore"
+
+# 通用大模型配置：支持 deepseek | openai_compatible | gemini
+# 可接 OpenAI、OpenRouter、硅基流动、OneAPI 中转或本地 Ollama/vLLM
+llm:
+  provider: "deepseek"
+  model: "deepseek-chat"
+  base_url: ""
+  api_key_env: ""
+  fallback:
+    provider: "gemini"
+    model: "gemini-2.5-flash"
+    base_url: ""
+    api_key_env: ""
+  timeout_seconds: 90
+
+audio:
+  enabled: true
+  max_concurrency: 3
+
+# 两档云端自动部署：默认 github_pages（3 分钟零成本），进阶可选 cloudflare_pages
+deploy:
+  target: "github_pages"   # github_pages | cloudflare_pages
+  timezone: "Asia/Shanghai"
+  refresh_hour: 7
+  cloudflare_pages_project: "my-daily-brief"
+  live_site_url: ""
+
+network:
+  request_timeout_seconds: 15
+  wait_seconds: 0
+  probe_url: "https://example.com"

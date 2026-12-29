@@ -1,0 +1,35 @@
+id: ielts
+name: "IELTS Academic"
+name_zh: "雅思学术类冲刺"
+level: "B2-C1"
+score_scale:
+  enabled: true
+  label: "IELTS Band 4.0–9.0"
+  min: 4.0
+  max: 9.0
+  target: "7.0–7.5"
+learner_persona: "a candidate preparing for IELTS Academic (target overall band 7.0+)"
+reading:
+  style_hint: "IELTS Academic nonfiction passage covering science, society, policy, or history"
+  question_focus: "paraphrase matching, inference, true/false/not-given style precision, and main idea"
+  default_word_count: "200-260"
+listening:
+  style_hint: "university seminar dialogue, student service inquiry, or academic lecture excerpt"
+  accent_mix:
+    - "en-GB"
+    - "en-AU"
+    - "en-US"
+writing:
+  task_types:
+    - "academic_discussion"
+    - "write_email"
+  rubric_label: "IELTS Academic Writing (Band 4.0–9.0)"
+  rubric_focus: "task response, coherence & cohesion, lexical resource, and grammatical range and accuracy"
+speaking:
+  enabled_by_default: true
+  style_hint: "IELTS Part 2/3 style fluency prompts with follow-up reasoning questions"
+task_labels:
+  en_reading: "雅思精读 + 词形补全"
+  en_listen: "雅思听力精练"
+  en_output: "同义拼句 + 雅思写作"
+  en_speaking: "雅思口语跟读 / 模拟对答"

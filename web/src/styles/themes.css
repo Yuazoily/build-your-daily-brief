@@ -1,0 +1,135 @@
+/* Daily Brief v2 — 4 Editorial Theme Token Sets */
+
+:root,
+[data-theme="paper-ink"] {
+  color-scheme: light;
+  --db-bg: #f8f9fb;
+  --db-surface: #ffffff;
+  --db-surface-2: #f1f4f8;
+  --db-ink: #14181f;
+  --db-ink-muted: #556070;
+  --db-line: #e4e8ef;
+  --db-line-strong: #cdd5e0;
+
+  --db-accent: #1d4ed8;
+  --db-accent-soft: #eff6ff;
+  --db-accent-ink: #1e3a8a;
+
+  --db-en: #1d4ed8;
+  --db-en-soft: #eff6ff;
+  --db-en-ink: #1e3a8a;
+
+  --db-jp: #b4536e;
+  --db-jp-soft: #fdf2f5;
+  --db-jp-ink: #7d2f46;
+
+  --db-ok: #15803d;
+  --db-ok-soft: #f0fdf4;
+  --db-err: #b91c1c;
+  --db-err-soft: #fef2f2;
+  --db-warn: #a16207;
+  --db-warn-soft: #fefce8;
+}
+
+[data-theme="warm-study"] {
+  color-scheme: light;
+  --db-bg: #f7f4ee;
+  --db-surface: #fffdf9;
+  --db-surface-2: #efe9de;
+  --db-ink: #1e2420;
+  --db-ink-muted: #5a6158;
+  --db-line: #e2dbce;
+  --db-line-strong: #cec4b2;
+
+  --db-accent: #166534;
+  --db-accent-soft: #ecfdf5;
+  --db-accent-ink: #14532d;
+
+  --db-en: #166534;
+  --db-en-soft: #ecfdf5;
+  --db-en-ink: #14532d;
+
+  --db-jp: #a24e3e;
+  --db-jp-soft: #fbf2ef;
+  --db-jp-ink: #733226;
+
+  --db-ok: #166534;
+  --db-ok-soft: #ecfdf5;
+  --db-err: #b42318;
+  --db-err-soft: #fef3f2;
+  --db-warn: #92400e;
+  --db-warn-soft: #fffbeb;
+}
+
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --db-bg: #101319;
+  --db-surface: #171b24;
+  --db-surface-2: #202633;
+  --db-ink: #f2f4f8;
+  --db-ink-muted: #98a2b3;
+  --db-line: #272e3d;
+  --db-line-strong: #374154;
+
+  --db-accent: #7aa7ff;
+  --db-accent-soft: rgba(122, 167, 255, 0.14);
+  --db-accent-ink: #cfe0ff;
+
+  --db-en: #7aa7ff;
+  --db-en-soft: rgba(122, 167, 255, 0.14);
+  --db-en-ink: #cfe0ff;
+
+  --db-jp: #f09bb6;
+  --db-jp-soft: rgba(240, 155, 182, 0.14);
+  --db-jp-ink: #fbd7e3;
+
+  --db-ok: #6ee7b7;
+  --db-ok-soft: rgba(110, 231, 183, 0.12);
+  --db-err: #fca5a5;
+  --db-err-soft: rgba(252, 165, 165, 0.12);
+  --db-warn: #fcd34d;
+  --db-warn-soft: rgba(252, 211, 77, 0.12);
+}
+
+[data-theme="sakura-zen"] {
+  color-scheme: light;
+  --db-bg: #ffffff;
+  --db-surface: #ffffff;
+  --db-surface-2: #f6f7fb;
+  --db-ink: #18181b;
+  --db-ink-muted: #5f6672;
+  --db-line: #e9ecf2;
+  --db-line-strong: #d5dbe6;
+
+  --db-accent: #2c5aa0;
+  --db-accent-soft: #f2f7ff;
+  --db-accent-ink: #1e3f73;
+
+  --db-en: #2c5aa0;
+  --db-en-soft: #f2f7ff;
+  --db-en-ink: #1e3f73;
+
+  --db-jp: #c05a7e;
+  --db-jp-soft: #fef4f8;
+  --db-jp-ink: #6e2d45;
+
+  --db-ok: #1f7a68;
+  --db-ok-soft: #f1fbf8;
+  --db-err: #b84240;
+  --db-err-soft: #fdf4f4;
+  --db-warn: #8a641d;
+  --db-warn-soft: #fdf9ed;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background-color: var(--db-bg);
+  color: var(--db-ink);
+  font-family: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  line-break: strict;
+  word-break: normal;
+  -webkit-font-smoothing: antialiased;
+}

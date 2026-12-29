@@ -1,0 +1,29 @@
+id: commuter-brief
+name: "Commuter English & Tech Brief"
+name_zh: "通勤英语 + 科技早报"
+description: "15-minute daily workplace English reading, short listening, practical email writing, and high-signal tech & macro news."
+description_zh: "每天 15 分钟职场/技术英语短听读、实用邮件表达与高信噪比科技经济双语简报。"
+daily_minutes: 15
+patch:
+  site:
+    theme: "midnight"
+  tracks:
+    english:
+      enabled: true
+      preset: "commuter"
+      daily_minutes: 15
+      modules:
+        reading: true
+        word_completion: true
+        listening: true
+        sentence_builder: true
+        writing: true
+        speaking: false
+        external_vocab: false
+    japanese:
+      enabled: false
+    review:
+      enabled: true
+    news:
+      enabled: true
+      max_items_per_category: 5

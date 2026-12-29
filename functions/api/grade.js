@@ -5,6 +5,7 @@ import {
   readJsonWithLimit,
 } from "../_lib/security.js";
 import {
+  callOpenAICompatibleJson,
   DEEPSEEK_ENDPOINT,
   DEEPSEEK_MODEL,
   extractGeminiJson,
@@ -14,8 +15,8 @@ import {
 } from "../_lib/ai_common.js";
 
 const MODEL_CHAIN = [
-  "gemini-4-hydrogen",
-  "gemini-3.8-flash",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
 ];
 
 const MAX_JSON_BODY_BYTES = 256 * 1024;
@@ -901,11 +902,12 @@ export async function onRequestPost(context) {
 
   const geminiKey = String(context?.env?.GEMINI_API_KEY || "").trim();
   const deepseekKey = String(context?.env?.DEEPSEEK_API_KEY || "").trim();
-  if (!geminiKey && !deepseekKey) {
+  const openaiKey = String(context?.env?.OPENAI_API_KEY || "").trim();
+  if (!geminiKey && !deepseekKey && !openaiKey) {
     return jsonResponse(
       {
         error:
-          "尚未在 Cloudflare Pages 配置 GEMINI_API_KEY 或 DEEPSEEK_API_KEY 环境变量（Settings → Variables and Secrets）。",
+          "尚未在 Cloudflare Pages 配置 DEEPSEEK_API_KEY、OPENAI_API_KEY 或 GEMINI_API_KEY 环境变量（Settings → Variables and Secrets）。",
       },
       503
     );
@@ -943,16 +945,22 @@ export async function onRequestPost(context) {
   const japaneseLevel = String(body?.japanese_level || "").trim().slice(0, 32);
 
   const taskType = body?.task_type === "write_email" ? "write_email" : "academic_discussion";
+  const rubricLabel = String(body?.rubric_label || "").trim().slice(0, 80);
   const wordCount = userDraft.split(/\s+/).filter(Boolean).length;
-  const promptText =
+  const basePromptText =
     mode === "en"
       ? (isEssayMode
           ? buildEnglishEssayPrompt({ taskType, scenarioText, userDraft, wordCount })
           : buildEnglishPrompt({ promptCn, userDraft, reference, isRetest, taskType }))
       : buildJapanesePrompt({ promptCn, userDraft, reference, isRetest, japaneseWeek, japaneseLevel });
+  const promptText =
+    mode === "en" && rubricLabel
+      ? `[目标考试评分口径：${rubricLabel}]\n${basePromptText}`
+      : basePromptText;
 
   const schema = mode === "en" ? (isEssayMode ? EN_ESSAY_SCHEMA : EN_SCHEMA) : JP_SCHEMA;
   const dsSystem = isEssayMode ? DEEPSEEK_EN_ESSAY_SYSTEM : "";
+  const oaSystem = dsSystem || (mode === "jp" ? DEEPSEEK_JP_SYSTEM : DEEPSEEK_EN_SYSTEM);
   const gradeOpts = { isEssayMode, wordCount, taskType };
   const colo = String(context?.request?.cf?.colo || "").trim().toUpperCase();
   const canUseGeminiFallback = Boolean(geminiKey) && !GEMINI_RESTRICTED_COLOS.has(colo);
@@ -974,7 +982,7 @@ export async function onRequestPost(context) {
             schema,
             mode,
             timeoutMs: 12000,
-            models: ["gemini-4-hydrogen"],
+            models: ["gemini-2.5-flash"],
             userDraft,
             gradeOpts,
           }),
@@ -985,13 +993,13 @@ export async function onRequestPost(context) {
             schema,
             mode,
             timeoutMs: 10000,
-            models: ["gemini-4-hydrogen"],
+            models: ["gemini-2.5-flash"],
             userDraft,
             gradeOpts,
           }),
       });
     }
-  } else {
+  } else if (geminiKey) {
     attempts.push({
       provider: "gemini",
       run: (text) =>
@@ -1014,6 +1022,18 @@ export async function onRequestPost(context) {
           userDraft,
           gradeOpts,
         }),
+    });
+  }
+  if (openaiKey) {
+    const oaModel = String(context?.env?.LLM_MODEL || "gpt-4o-mini").trim() || "gpt-4o-mini";
+    const runOpenAI = async (text) => {
+      const parsed = await callOpenAICompatibleJson(context.env, oaSystem, text, { temperature: 0.2 });
+      return { model: oaModel, result: normalizeGradeResult(parsed, mode, userDraft, gradeOpts) };
+    };
+    attempts.push({
+      provider: "openai_compatible",
+      run: runOpenAI,
+      retry: runOpenAI,
     });
   }
 

@@ -25,7 +25,7 @@ const REGION_RE = /^[a-z0-9-]+$/i;
 const WHITESPACE_RE = /\s/;
 const ALL_WHITESPACE_RE = /\s+/g;
 const DATA_AUDIO_PREFIX_RE = /^data:audio\/[^;]+;base64,/i;
-const GEMINI_AUDIO_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"];
+const GEMINI_AUDIO_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
 
 function audioTooLargeResponse() {
   return jsonResponse(

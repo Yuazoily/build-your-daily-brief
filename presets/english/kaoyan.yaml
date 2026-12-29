@@ -1,0 +1,34 @@
+id: kaoyan
+name: "Kaoyan English"
+name_zh: "考研英语一/二"
+level: "B2-C1"
+score_scale:
+  enabled: true
+  label: "考研英语 0–100"
+  min: 0.0
+  max: 100.0
+  target: "75+"
+learner_persona: "a Chinese graduate-school entrance exam (Kaoyan English I/II) candidate targeting 75+"
+reading:
+  style_hint: "analytical magazine-style passage with complex subordinate clauses, irony, and author attitude"
+  question_focus: "author stance, logical inference, detail discrimination, and main-idea traps"
+  default_word_count: "210-270"
+listening:
+  style_hint: "short academic commentary or news briefing to keep ear comprehension sharp alongside reading"
+  accent_mix:
+    - "en-US"
+    - "en-GB"
+writing:
+  task_types:
+    - "academic_discussion"
+    - "write_email"
+  rubric_label: "考研英语写作与翻译"
+  rubric_focus: "faithful translation logic, formal sentence variety, structured argument, and zero Chinglish errors"
+speaking:
+  enabled_by_default: false
+  style_hint: "optional graduate-interview English warm-up and sentence shadowing"
+task_labels:
+  en_reading: "考研精读 + 完形补全"
+  en_listen: "泛听语感热身"
+  en_output: "长难句拆拼 + 写作翻译"
+  en_speaking: "复试口语热身（可选）"

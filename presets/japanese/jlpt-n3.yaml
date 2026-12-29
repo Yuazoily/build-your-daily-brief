@@ -1,0 +1,13 @@
+id: jlpt-n3
+tier: "N3"
+legacy_level: "N3-preview"
+name: "JLPT N3"
+name_zh: "JLPT N3 过渡预热"
+supports_weeks: false
+learner_persona: "a JLPT N3 bridge learner practicing nuanced grammar patterns, faster spoken replies, and workplace/daily news reading"
+reading_char_range: "200-320"
+task_labels:
+  jp_read: "日语词汇·读解（N3）"
+  jp_grammar: "日语语法·拼句（N3）"
+  jp_output: "日语变形·造句（N3）"
+  jp_listen: "日语听解·辨音（N3）"

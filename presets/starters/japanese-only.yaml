@@ -1,0 +1,27 @@
+id: japanese-only
+name: "Japanese JLPT Self-Study"
+name_zh: "日语 JLPT 专项自习"
+description: "Drops English cleanly and focuses on JLPT N5 blind listening, shadowing, kanji reading, grammar builder, and Japan news."
+description_zh: "干净关闭英语模块，专攻日语 N5 盲听跟读、汉字读音、助词拼句、变形造句与日本动态。"
+daily_minutes: 25
+patch:
+  site:
+    theme: "sakura-zen"
+  tracks:
+    english:
+      enabled: false
+    japanese:
+      enabled: true
+      preset: "jlpt-n5"
+      week: 1
+      modules:
+        vocab_reading: true
+        grammar_builder: true
+        drill_translation: true
+        listening_phonetics: true
+        external_vocab: true
+    review:
+      enabled: true
+    news:
+      enabled: true
+      max_items_per_category: 4

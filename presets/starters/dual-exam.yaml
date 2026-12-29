@@ -1,0 +1,37 @@
+id: dual-exam
+name: "EN + JP Dual Exam Prep"
+name_zh: "英日双语全套备考（默认）"
+description: "Full TOEFL iBT (2026) click-to-study drills + JLPT N5 daily training + FSRS review + 4-category bilingual news."
+description_zh: "完整 2026 托福听说读写全套点击即练 + 日语 N5 特训 + FSRS 复习 + 4 类双语外刊。"
+daily_minutes: 35
+patch:
+  site:
+    theme: "paper-ink"
+  tracks:
+    english:
+      enabled: true
+      preset: "toefl-2026"
+      daily_minutes: 25
+      modules:
+        reading: true
+        word_completion: true
+        listening: true
+        sentence_builder: true
+        writing: true
+        speaking: true
+        external_vocab: true
+    japanese:
+      enabled: true
+      preset: "jlpt-n5"
+      week: 1
+      modules:
+        vocab_reading: true
+        grammar_builder: true
+        drill_translation: true
+        listening_phonetics: true
+        external_vocab: true
+    review:
+      enabled: true
+    news:
+      enabled: true
+      max_items_per_category: 5

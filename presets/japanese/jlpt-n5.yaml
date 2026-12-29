@@ -1,0 +1,13 @@
+id: jlpt-n5
+tier: "N5"
+legacy_level: "N5-starter"
+name: "JLPT N5"
+name_zh: "JLPT N5 入门打底"
+supports_weeks: true
+learner_persona: "a JLPT N5 beginner building solid foundational grammar, particles, kana/kanji reading, and everyday listening reflexes"
+reading_char_range: "80-140"
+task_labels:
+  jp_read: "日语词汇·读解（N5）"
+  jp_grammar: "日语语法·拼句（N5）"
+  jp_output: "日语变形·造句（N5）"
+  jp_listen: "日语听解·辨音（N5）"

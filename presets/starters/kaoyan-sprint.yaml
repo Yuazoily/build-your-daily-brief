@@ -1,0 +1,39 @@
+id: kaoyan-sprint
+name: "Kaoyan English Sprint"
+name_zh: "考研英语高分冲刺"
+description: "Kaoyan English reading, cloze, sentence analysis, translation/essay drills, plus academic & tech bilingual feeds."
+description_zh: "聚焦考研英语精读、完形补全、长难句拆拼与翻译写作，默认关闭口语和日语，轻快专注。"
+daily_minutes: 30
+patch:
+  site:
+    theme: "warm-study"
+  tracks:
+    english:
+      enabled: true
+      preset: "kaoyan"
+      daily_minutes: 30
+      modules:
+        reading: true
+        word_completion: true
+        listening: true
+        sentence_builder: true
+        writing: true
+        speaking: false
+        external_vocab: true
+    japanese:
+      enabled: false
+    review:
+      enabled: true
+    news:
+      enabled: true
+      max_items_per_category: 4
+      categories:
+        - id: "world-econ"
+          label: "全球与经济"
+          label_en: "World & Economy"
+        - id: "science"
+          label: "科学前沿"
+          label_en: "Science Frontier"
+        - id: "ai-eng"
+          label: "AI与工程"
+          label_en: "AI & Engineering"

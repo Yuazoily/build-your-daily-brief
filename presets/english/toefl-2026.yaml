@@ -1,0 +1,35 @@
+id: toefl-2026
+name: "TOEFL iBT (2026)"
+name_zh: "2026 新托福冲刺"
+level: "B2-C1"
+score_scale:
+  enabled: true
+  label: "TOEFL 1.0–6.0"
+  min: 1.0
+  max: 6.0
+  target: "5.0+ (equivalent 100+)"
+learner_persona: "an ambitious university learner preparing for the 2026 TOEFL iBT (target 100+ / band 5.0+)"
+reading:
+  style_hint: "2026 TOEFL iBT Academic & Daily Life reading passages with dense cause-effect and contrast logic"
+  question_focus: "factual, negative factual, inference, rhetorical purpose, and sentence insertion"
+  default_word_count: "180-230"
+listening:
+  style_hint: "campus conversation, short announcement, and academic mini-talk with natural spoken transitions"
+  accent_mix:
+    - "en-US"
+    - "en-GB"
+    - "en-AU"
+writing:
+  task_types:
+    - "write_email"
+    - "academic_discussion"
+  rubric_label: "2026 TOEFL iBT Writing (1.0–6.0)"
+  rubric_focus: "task fulfillment, concise progression, natural academic collocations, and strict grammar precision"
+speaking:
+  enabled_by_default: true
+  style_hint: "listen-and-repeat prosody drills and 4-question simulated TOEFL speaking interview"
+task_labels:
+  en_reading: "英语阅读 + 补全单词"
+  en_listen: "英语听力精练"
+  en_output: "英语连词成句 + 写作输出"
+  en_speaking: "英语口语跟读 / 模拟面试"

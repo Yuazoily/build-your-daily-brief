@@ -1,4 +1,7 @@
 data/
+data/daily_brief.db
+data/today_audio_cache/
+data/runtime.lock
 data/*.lock
 logs/
 dist_pages/
@@ -8,6 +11,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 *.exe
+
+# Frontend v2 build & runtime outputs
+web/node_modules/
+web/dist/
+web/public/data/
+web/public/audio/
 
 # wrangler files
 .wrangler

@@ -1,0 +1,13 @@
+id: jlpt-n4
+tier: "N4"
+legacy_level: "N4-core"
+name: "JLPT N4"
+name_zh: "JLPT N4 核心进阶"
+supports_weeks: false
+learner_persona: "a JLPT N4 learner mastering verb conjugations, compound clauses, polite/casual switches, and natural short dialogues"
+reading_char_range: "140-220"
+task_labels:
+  jp_read: "日语词汇·读解（N4）"
+  jp_grammar: "日语语法·拼句（N4）"
+  jp_output: "日语变形·造句（N4）"
+  jp_listen: "日语听解·辨音（N4）"
